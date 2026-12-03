@@ -101,6 +101,9 @@ impl Game {
                     self.hum_client_writes(model);
                 }
             }
+            if hum_out.is_some() {
+                self.hum_sim_root_writes();
+            }
             self.sim_frame_sync();
             if hum_out.is_some() {
                 self.hum_roots_seen();

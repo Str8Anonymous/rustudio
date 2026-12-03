@@ -437,3 +437,32 @@ fn sit_works_on_a_disabled_seat() {
         assert_eq!(read(&mut game, Side::Server, seated), "true", "server authority {server}");
     }
 }
+
+/// A server BindToSimulation callback walks the Anchored root along a path
+/// every frame: the root is where
+/// the callback put it, on the server and on the owner's client. It stood
+/// still at the first spot (the step and the pose put back the root
+/// stepHumanoid had).
+#[test]
+fn a_simulation_callback_moves_the_anchored_root() {
+    let (mut game, ctx) = playing();
+    run(&mut game, Side::Server, r#"
+        local root = game.Players:GetPlayers()[1].Character.HumanoidRootPart
+        root.Anchored = true
+        _G.pathFrames = 0
+        game:GetService("RunService"):BindToSimulation(function()
+            _G.pathFrames += 1
+            root.CFrame = CFrame.new(0, 10, -20 + _G.pathFrames * 0.25)
+        end)
+    "#);
+    tick(&mut game, &ctx, 40);
+    let frames = num(&mut game, Side::Server, "_G.pathFrames");
+    assert!(frames >= 15.0, "{frames} callbacks");
+    let want = -20.0 + frames * 0.25;
+    let server = num(&mut game, Side::Server, ROOT_Z);
+    assert!((server - want).abs() < 0.3, "server root z {server}, the callback put it at {want}");
+    tick(&mut game, &ctx, 2);
+    let frames = num(&mut game, Side::Server, "_G.pathFrames");
+    let client = num(&mut game, Side::Client, "game.Players.LocalPlayer.Character.HumanoidRootPart.Position.Z");
+    assert!((client - (-20.0 + frames * 0.25)).abs() < 1.0, "client root z {client}");
+}

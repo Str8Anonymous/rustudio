@@ -1150,6 +1150,28 @@ impl Game {
         }
     }
 
+    /// After the frame's BindToSimulation callbacks (they run after
+    /// stepHumanoid): a root they moved (CFrame, PivotTo) is where the world
+    /// steps the body from, as a write made before stepHumanoid is. Without
+    /// this the step and its pose put the root back where stepHumanoid left
+    /// it, so a game that walks a pinned (Anchored) character along a path
+    /// from its simulation saw it stand still.
+    pub(super) fn hum_sim_root_writes(&mut self) {
+        let Some(s) = self.play.as_mut() else { return };
+        let Some(xf) = Self::hum_written_root(&self.doc, s) else { return };
+        let Some((model, root, unseated)) = s.character.as_ref().map(|c| (c.model, c.rig.root, c.seat.is_none())) else {
+            return;
+        };
+        let held = Self::root_anchored(&self.doc, s, root, unseated);
+        s.physics.teleport_humanoid(model, &xf);
+        if held {
+            s.physics.anchor_humanoid(model, Some(xf));
+        }
+        if let Some(ch) = s.character.as_mut() {
+            ch.last_root = Some(xf);
+        }
+    }
+
     /// Just before the world steps (after Stepped / PreSimulation's writes reached
     /// it): each side's root as the step starts from. `hum_post` honours a script
     /// write made after this, while the batch is in flight.
