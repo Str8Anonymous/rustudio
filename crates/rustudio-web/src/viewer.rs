@@ -576,6 +576,7 @@ impl PlaceViewer {
                     fov_y: self.cam.fov_deg.to_radians(),
                     lights: &lights,
                     shadows,
+                    immediate_shadows: false,
                     sun_cascades: cascades,
                     overlay: &[],
                     lines: &lines,

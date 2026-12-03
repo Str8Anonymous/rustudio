@@ -1368,6 +1368,9 @@ fn affects_parent_draw(class: &str) -> bool {
                 pos: xf.pos + xf.rot * p.draw_offset,
                 rot: xf.rot * p.draw_rot,
             };
+            if let Some(lp) = &mut p.light {
+                *lp = crate::lightgrid::Prim::new(lp.kind, lp.size, &xf, lp.transparency);
+            }
             self.bounds[i] = bound_of(p);
             self.changes.moved.push(r);
             moved_any = true;
@@ -2705,5 +2708,34 @@ mod tests {
         scene.sync(&mut doc2);
         let hit = pick_bvh(&scene, origin, dir).expect("hits part from rebuilt document");
         assert_eq!(hit.0, other);
+    }
+
+    #[test]
+    fn move_updates_lightgrid_prim_transform() {
+        use rbx_dom_weak::types::{CFrame, Matrix3, Vector3};
+        let mut doc = Document::new_place();
+        let ws = doc.default_parent();
+        let part = doc.insert(
+            ws,
+            InstanceBuilder::new("Part")
+                .with_property("Size", Vector3::new(12.0, 8.0, 12.0))
+                .with_property("CFrame", Variant::CFrame(CFrame::new(Vector3::new(0.0, 4.0, 0.0), Matrix3::identity()))),
+        );
+        let mut scene = Scene::default();
+        scene.sync(&mut doc);
+        let lp0 = scene.get(part).unwrap().light.unwrap();
+        assert_eq!(lp0.pos, Vec3::new(0.0, 4.0, 0.0));
+
+        // Move and rotate the part via live CFrame update (fast `moved` path).
+        let rot = glam::Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let moved_xf = Xform { pos: Vec3::new(24.0, 6.0, -16.0), rot };
+        doc.set_prop_live(part, rbx_dom_weak::ustr("CFrame"), Variant::CFrame(moved_xf.to_cframe()));
+        scene.sync(&mut doc);
+        let lp1 = scene.get(part).unwrap().light.unwrap();
+        let want = crate::lightgrid::Prim::new(lp0.kind, lp0.size, &moved_xf, lp0.transparency);
+        assert!((lp1.pos - want.pos).length() < 1e-4, "light prim pos stayed stale: {:?} vs {:?}", lp1.pos, want.pos);
+        for (a, b) in lp1.rot.iter().zip(&want.rot) {
+            assert!((a - b).abs() < 1e-4, "light prim rot stayed stale: {:?} vs {:?}", lp1.rot, want.rot);
+        }
     }
 }

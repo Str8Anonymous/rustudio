@@ -543,6 +543,13 @@ impl SunShadows {
         self.drawn = [None; CASCADES];
     }
 
+    /// Record that cascade `i` is being redrawn this frame outside `plan()`.
+    pub fn mark_drawn(&mut self, i: usize, cascade: &Cascade, scene: u64) {
+        if i < CASCADES {
+            self.drawn[i] = Some(Drawn { cascade: *cascade, scene });
+        }
+    }
+
     /// Uploads the passes' constants; before any of them is encoded.
     pub fn upload(&self, queue: &wgpu::Queue, cascades: &[Cascade; CASCADES]) {
         let mut data = vec![0u8; (CASCADES as u64 * PASS_STRIDE) as usize];

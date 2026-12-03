@@ -2644,6 +2644,7 @@ impl Game {
                     fov_y: self.cam.fov_deg.to_radians(),
                     lights: &lights,
                     shadows,
+                    immediate_shadows: self.play.is_none(),
                     sun_cascades,
                     overlay,
                     lines: &lines,

@@ -2159,6 +2159,9 @@ impl Editor {
             dispatch_info.push((is_editor, enabled));
         }
 
+        let viewport_busy = self.drag.is_some()
+            || self.part_drag.is_some()
+            || ctx.input(|i| i.pointer.secondary_down() || i.pointer.middle_down());
         let mut triggered_menu: Vec<&'static str> = Vec::new();
         let mut triggered_editor: Vec<&'static str> = Vec::new();
         ctx.input_mut(|i| {
@@ -2166,6 +2169,12 @@ impl Editor {
             if has_key {
                 for (&(ks, action), &(is_editor, enabled)) in non_global.iter().zip(dispatch_info.iter()) {
                     if !enabled {
+                        continue;
+                    }
+                    // Don't pop up menus or toggle overlays (e.g. Alt+S / Alt+W /
+                    // Alt+A / Alt+D) while actively dragging a part/gizmo or flying
+                    // with RMB/MMB; keep Ctrl+D duplicate working mid-drag.
+                    if viewport_busy && action != "duplicate" {
                         continue;
                     }
                     // When copy/cut/paste use their default OS shortcut, let egui's

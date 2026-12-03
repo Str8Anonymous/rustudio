@@ -402,6 +402,10 @@ pub struct Frame<'a> {
     pub lights: &'a [LightRaw],
     /// Draw the sun's shadow cascades (`sun_cascades`).
     pub shadows: bool,
+    /// Redraw touched distant sun cascades immediately whenever a dynamic
+    /// caster changes (Edit mode), rather than waiting for the staggered
+    /// Play-mode refresh turn.
+    pub immediate_shadows: bool,
     pub sun_cascades: [crate::sun_shadow::Cascade; crate::sun_shadow::CASCADES],
     /// Drawn on top of what's already there (hover highlight).
     pub overlay: &'a [PartDraw],
@@ -589,6 +593,7 @@ pub mod gpu_check {
                 fov_y: 1.0,
                 lights: &test_lights,
                 shadows: true,
+                immediate_shadows: true,
                 sun_cascades: cascades,
                 overlay: &[],
                 lines: &[],
@@ -621,6 +626,7 @@ pub mod gpu_check {
             fov_y: 1.0,
             lights: &[],
             shadows: true,
+            immediate_shadows: true,
             sun_cascades: cascades,
             overlay: &[],
             lines: &[],
@@ -801,6 +807,7 @@ mod gpu_tests {
                 fov_y: cam.fov_deg.to_radians(),
                 lights: &[],
                 shadows: false,
+                immediate_shadows: false,
                 sun_cascades: cascades,
                 overlay: &[],
                 lines: &[],
@@ -1357,6 +1364,7 @@ mod cull_tests {
             fov_y: 1.0,
             lights: &[],
             shadows: true,
+            immediate_shadows: true,
             sun_cascades: cascades,
             overlay: &[],
             lines: &[],
@@ -3627,6 +3635,10 @@ pub struct Renderer {
     /// caster_gen bumps that came from in-place static writes (their
     /// spheres are in StaticLayout::caster_dirty).
     caster_flushes: u64,
+    /// Bounding spheres of dynamic/pending shadow casters that changed since
+    /// the last frame so touched distant cascades redraw immediately without
+    /// waiting for the staggered moving-caster turn.
+    dynamic_caster_dirty: Vec<(Vec3, f32)>,
     /// Smooth terrain (round 21): per-chunk triangle buffers, drawn with
     /// Studio's terrain shading, and their per-palette parameters.
     terrain_shadow: wgpu::RenderPipeline,
@@ -4599,6 +4611,7 @@ impl Renderer {
             caster_gen: 0,
             mesh_gen: 0,
             caster_flushes: 0,
+            dynamic_caster_dirty: Vec::new(),
             sky_globals,
             globals_layout: bgl,
             lights_buf,
@@ -7103,6 +7116,20 @@ impl Renderer {
                 sun_due[1] = true;
             }
         }
+        let dyn_dirty = std::mem::take(&mut self.dynamic_caster_dirty);
+        if frame.shadows && !dyn_dirty.is_empty() && (frame.immediate_shadows || dyn_dirty.len() <= 32) {
+            for ci in 1..crate::sun_shadow::CASCADES {
+                if sun_due[ci] {
+                    continue;
+                }
+                if let Some((planes, r_min)) = cascade_reach.get(ci) {
+                    if dyn_dirty.iter().any(|&(c, r)| r >= *r_min && sphere_visible(planes, c, r)) {
+                        sun_due[ci] = true;
+                        self.sun.mark_drawn(ci, &frame.sun_cascades[ci], scene_gen);
+                    }
+                }
+            }
+        }
 
         // Upgrade water from flat fallback normals once background Studio assets
         // (e.g. `studio-extra.pack.gz` on wasm32) finish loading.
@@ -8968,8 +8995,16 @@ impl Renderer {
             dyn_occluders,
             pending,
             pending_at,
+            dynamic_caster_dirty,
             ..
         } = self;
+        let push_caster_spheres = |dst: &mut Vec<(Vec3, f32)>, list: &[PartDraw]| {
+            for d in list {
+                if d.cast_shadow && shows(d) && pass_of(d).is_some() {
+                    dst.push((d.xf.pos, radius_of(d)));
+                }
+            }
+        };
         let has_dyn_occ = draws.iter().any(|d| {
             shows(d)
                 && pass_of(d) == Some(Pass::Opaque)
@@ -8979,6 +9014,7 @@ impl Renderer {
         });
         let static_ok = draws.iter().all(|d| !shows(d) || pass_of(d).is_some());
         let Some(item) = items.get_mut(&r) else {
+            push_caster_spheres(dynamic_caster_dirty, &draws);
             let bias = bias_of(&draws);
             items.insert(
                 r,
@@ -9007,6 +9043,10 @@ impl Renderer {
                     && draw_key(a) == draw_key(b)
                     && shows(a) == shows(b)
             });
+        if !same_place {
+            push_caster_spheres(dynamic_caster_dirty, &item.draws);
+            push_caster_spheres(dynamic_caster_dirty, &draws);
+        }
         item.draws = draws;
         update_item_slots(r, item, st, per_frame, pending, same_place, static_ok);
         if matches!(item.state, ItemState::Static(_)) || !has_dyn_occ {
@@ -9043,7 +9083,13 @@ impl Renderer {
         let mut same_place = true;
         for draw in &mut item.draws {
             let xf = transform(draw.xf);
-            same_place &= near_xf(&draw.xf, &xf);
+            let moved_draw = !near_xf(&draw.xf, &xf);
+            if moved_draw && draw.cast_shadow && shows(draw) && pass_of(draw).is_some() {
+                let rad = radius_of(draw);
+                self.dynamic_caster_dirty.push((draw.xf.pos, rad));
+                self.dynamic_caster_dirty.push((xf.pos, rad));
+            }
+            same_place &= !moved_draw;
             draw.xf = xf;
         }
         update_item_slots(
@@ -9133,8 +9179,21 @@ impl Renderer {
                     }
                 }
             }
-            ItemState::Pending => self.pending = self.pending.saturating_sub(1),
-            ItemState::Dynamic => {}
+            ItemState::Pending => {
+                self.pending = self.pending.saturating_sub(1);
+                for d in &item.draws {
+                    if d.cast_shadow && shows(d) && pass_of(d).is_some() {
+                        self.dynamic_caster_dirty.push((d.xf.pos, radius_of(d)));
+                    }
+                }
+            }
+            ItemState::Dynamic => {
+                for d in &item.draws {
+                    if d.cast_shadow && shows(d) && pass_of(d).is_some() {
+                        self.dynamic_caster_dirty.push((d.xf.pos, radius_of(d)));
+                    }
+                }
+            }
         }
         self.per_frame.remove(&r);
         self.dyn_occluders.remove(&r);
