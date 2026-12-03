@@ -36,6 +36,7 @@ mod replicate_streaming;
 pub mod anim_replicate;
 pub mod input_stream;
 pub mod prediction;
+pub mod stitch;
 pub mod rig;
 pub mod runtime;
 pub mod play_teleport;

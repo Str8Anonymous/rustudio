@@ -210,6 +210,46 @@ impl Game {
         });
     }
 
+    /// Server Authority: both sides' instances made in simulation callbacks
+    /// since the last replication, keyed for stitching (stitch.rs).
+    pub(super) fn gather_stitch_keys(&mut self) {
+        let Some(s) = self.play.as_mut() else { return };
+        let take = |side: Option<&mut SideState>| {
+            side.and_then(|x| x.world.as_mut()).map(|w| std::mem::take(&mut w.stitch.made)).unwrap_or_default()
+        };
+        let server = take(s.server.as_mut());
+        let client = take(s.client.as_mut());
+        if !server.is_empty() || !client.is_empty() {
+            s.map.add_stitch_keys(server, client);
+        }
+    }
+
+    /// Server Authority: client-made instances the server never made go once
+    /// the server's state for their frame has arrived (Studio 0.749).
+    pub(super) fn remove_unmatched_stitches(&mut self) {
+        let gone = match self.play.as_mut() {
+            Some(s) => s.map.unmatched_stitches(),
+            None => return,
+        };
+        if gone.is_empty() {
+            return;
+        }
+        // (Only ones in the DataModel: one never parented stays as it is, as in Studio;
+        // an Animate keeps its Animation objects unparented in a table.)
+        self.with_side(Side::Client, |rt, _, _| {
+            for c in gone {
+                let placed = rt.world_mut().is_some_and(|w| {
+                    let d = w.d();
+                    d.is_ancestor(d.dom.root_ref(), c)
+                });
+                if placed {
+                    rt.apply_destroy(c);
+                }
+            }
+            rt.dispatch();
+        });
+    }
+
     /// Server Authority: a jump the server's PlayerModule asked for in this
     /// frame's BindToAnimation callbacks (Humanoid.Jump from the
     /// ControlState) reaches this frame's controller step, not the next

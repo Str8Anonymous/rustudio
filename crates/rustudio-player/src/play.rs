@@ -51,6 +51,9 @@ mod authority_tests;
 #[cfg(test)]
 #[path = "play_server_character_tests.rs"]
 mod server_character_tests;
+#[cfg(test)]
+#[path = "play_stitch_tests.rs"]
+mod stitch_tests;
 
 /// The player's character (refs are server-side).
 pub struct Character {
@@ -4057,7 +4060,17 @@ impl Game {
         if let Some(s) = self.play.as_mut() {
             s.map.begin_frame(dt as f64);
         }
+        // Server Authority: instances both sides made in this frame's
+        // simulation callbacks become one as the server's arrive
+        // (stitch.rs, replicate.rs `stitch_arrive`).
+        let stitching = self.play.as_ref().is_some_and(|s| s.authority.server);
+        if stitching {
+            self.gather_stitch_keys();
+        }
         self.replicate();
+        if stitching {
+            self.remove_unmatched_stitches();
+        }
         self.handover_frame();
         drop(sc);
         phase

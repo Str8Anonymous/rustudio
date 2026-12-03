@@ -238,7 +238,10 @@ fn a_local_walkspeed_change_does_not_move_faster() {
 
 /// Each side's server-authority Animate plays its own tracks;
 /// the server's aren't mirrored onto the client's predicted Animator too
-/// (Studio 0.749: the same tracks on each side).
+/// (Studio 0.749: the same tracks on each side). Only tracks
+/// still heading somewhere count: one fading out to 0 lingers for a frame or
+/// two more on whichever side loaded its clips later (clips load on a
+/// background thread, at wall-clock time, outside RUSTUDIO_DETERMINISTIC).
 #[test]
 fn the_character_has_one_set_of_tracks() {
     if !studio() {
@@ -252,6 +255,7 @@ fn the_character_has_one_set_of_tracks() {
         local an = plr.Character.Humanoid:FindFirstChildOfClass("Animator")
         local seen, n, dup = {}, 0, false
         for _, t in an:GetPlayingAnimationTracks() do
+            if t.WeightTarget <= 0 then continue end
             local id = t.Animation and t.Animation.AnimationId:match("%d+$") or "?"
             if seen[id] then dup = true end
             seen[id] = true

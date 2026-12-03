@@ -113,6 +113,8 @@ Authority):
 | Player:GetCameraState | **done** (measured defaults); another player's from a client: estimate |
 | RunService:GetPredictionStatus / SetPredictionMode | **done** (per instance, measured rule and radius growth); IsResimulating stays false and Misprediction never fires (not yet) |
 | The default character under Server Authority | **done**: the server's Humanoid moves it (Roblox's PlayerModule through the ControlState); the server-authority Animate; network owner nil. Which client-side Humanoid values and writes still count is listed in docs/MECHANICS.md (estimates) |
+| Instance stitching (Instance.new / Clone / fromExisting in simulation callbacks) | **done**: one instance on the client, the client's own (measured in Studio 0.749) |
+| Attribute limits under NextGenerationReplication | **done** on the server (measured messages and payload formula) |
 | Workspace.AuthorityMode read by game scripts | **done**: readable on both sides (measured; the API dump still says RobloxScriptSecurity), not writable |
 
 ## Round 19: the whole corpus, and what was wrong rather than missing

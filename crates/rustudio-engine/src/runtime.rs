@@ -214,6 +214,9 @@ pub struct World {
     /// Server Authority, client: what it predicts (`RunService:
     /// GetPredictionStatus` / `SetPredictionMode`, sim_access.rs).
     pub predicted: crate::prediction::Predicted,
+    /// Server Authority: instances made inside simulation callbacks and
+    /// their stitch keys (stitch.rs), taken by Play each frame.
+    pub stitch: crate::stitch::Stitch,
     /// Re-entrancy depth fires made now get (set while a deferred event's
     /// handlers run).
     defer_depth: u32,
@@ -880,6 +883,7 @@ impl World {
             sim: SimState::default(),
             camera_states: HashMap::new(),
             predicted: Default::default(),
+            stitch: Default::default(),
             doc: Some(doc),
             shutdown_requested: false,
             mode,
@@ -5856,6 +5860,94 @@ fn check_attribute_name(n: &str) -> mlua::Result<()> {
     Ok(())
 }
 
+/// Stitch keys for a copy made inside a simulation callback: each instance
+/// of the copy keyed by its source (both trees list in the same order).
+/// (Out of line: kept off the instance methods' hot dispatch.)
+#[inline(never)]
+fn record_clone_keys(lua: &Lua, this: Ref, r: Ref) -> mlua::Result<()> {
+    if !in_simulation() {
+        return Ok(());
+    }
+    let mut w = world(lua)?;
+    if !w.authority.server {
+        return Ok(());
+    }
+    let pairs: Vec<(Ref, Ref, rbx_dom_weak::Ustr)> = {
+        let d = w.d();
+        d.dom.descendants_of(this).zip(d.dom.descendants_of(r)).map(|(s, c)| (s.referent(), c.referent(), c.class)).collect()
+    };
+    let frame = w.sim.frame;
+    for (s, c, class) in pairs {
+        w.stitch.record(c, class, crate::stitch::Source::Instance(s), frame);
+    }
+    Ok(())
+}
+
+/// An attribute's bytes in Server Authority's payload limit (mech::
+/// SA_ATTR_VALUE_BYTES).
+fn attribute_payload_bytes(v: &Variant) -> usize {
+    let kind = match v {
+        Variant::String(s) => return mech::SA_ATTR_STRING_OVERHEAD + s.len(),
+        Variant::BinaryString(s) => return mech::SA_ATTR_STRING_OVERHEAD + AsRef::<[u8]>::as_ref(s).len(),
+        Variant::Bool(_) => "bool",
+        Variant::Float64(_) | Variant::Float32(_) | Variant::Int32(_) | Variant::Int64(_) => "number",
+        Variant::Vector2(_) => "Vector2",
+        Variant::Vector3(_) => "Vector3",
+        Variant::Color3(_) => "Color3",
+        Variant::UDim2(_) => "UDim2",
+        Variant::CFrame(_) => "CFrame",
+        Variant::UDim(_) => "UDim",
+        Variant::NumberRange(_) => "NumberRange",
+        Variant::Rect(_) => "Rect",
+        Variant::BrickColor(_) => "BrickColor",
+        Variant::EnumItem(_) => "EnumItem",
+        _ => "other",
+    };
+    mech::SA_ATTR_VALUE_BYTES.iter().find(|(k, _)| *k == kind).map_or(16, |(_, b)| *b)
+}
+
+/// Server Authority (NextGenerationReplication), on the server only:
+/// SetAttribute errors and stores nothing past 64 attributes, a name or a
+/// string value longer than 50 characters, or 1024 bytes of attribute
+/// payload (Studio 0.749; the client has no limits).
+#[inline(never)]
+fn check_server_attribute_limits(lua: &Lua, r: Ref, name: &str, var: Option<&Variant>) -> mlua::Result<()> {
+    let w = world(lua)?;
+    if w.side != Side::Server || !w.authority.next_gen_replication {
+        return Ok(());
+    }
+    if name.chars().count() > mech::SA_ATTR_NAME_MAX {
+        return Err(rt_err(format!("Attribute name exceeds {} character limit (\"{name}\")", mech::SA_ATTR_NAME_MAX)));
+    }
+    let Some(var) = var else { return Ok(()) };
+    let long_string = match var {
+        Variant::String(s) => s.chars().count() > mech::SA_ATTR_STRING_MAX,
+        Variant::BinaryString(s) => AsRef::<[u8]>::as_ref(s).len() > mech::SA_ATTR_STRING_MAX,
+        _ => false,
+    };
+    if long_string {
+        return Err(rt_err(format!(
+            "Attribute string value exceeds {} character limit (\"{name}\")",
+            mech::SA_ATTR_STRING_MAX
+        )));
+    }
+    let empty = Attributes::new();
+    let attrs = match w.d().dom.get_by_ref(r).and_then(|i| i.properties.get(&ustr("Attributes"))) {
+        Some(Variant::Attributes(a)) => a,
+        _ => &empty,
+    };
+    let count = attrs.iter().filter(|(k, _)| k.as_str() != name).count() + 1;
+    if count > mech::SA_ATTR_MAX {
+        return Err(rt_err(format!("Attribute count exceeds {} attributes", mech::SA_ATTR_MAX)));
+    }
+    let entry = |k: &str, v: &Variant| k.len() + mech::SA_ATTR_ENTRY_OVERHEAD + attribute_payload_bytes(v);
+    let payload: usize = attrs.iter().filter(|(k, _)| k.as_str() != name).map(|(k, v)| entry(k, v)).sum::<usize>() + entry(name, var);
+    if payload > mech::SA_ATTR_PAYLOAD_MAX {
+        return Err(rt_err(format!("Attribute total payload exceeds {} bytes", mech::SA_ATTR_PAYLOAD_MAX)));
+    }
+    Ok(())
+}
+
 fn attribute_value(v: &Value) -> mlua::Result<Option<Variant>> {
     Ok(match v {
         Value::Nil => None,
@@ -6044,6 +6136,9 @@ fn call_method_routed(
             // clone_within leaves the copy unparented, like Instance:Clone().
             let r = world(lua)?.dm().dom.clone_within(this);
             domains::assets_cloud::scene::track_instance(lua,r)?;
+            // Inside a simulation callback under Server Authority each
+            // instance of the copy gets a stitch key (stitch.rs).
+            record_clone_keys(lua, this, r)?;
             // Descendants with Archivable = false aren't copied (Roblox).
             {
                 let mut w = world(lua)?;
@@ -6126,8 +6221,11 @@ fn call_method_routed(
         }
         "SetAttribute" => {
             let n = arg_str(&args, 1, "string")?;
-            check_attribute_name(&n)?;
             let var = attribute_value(&arg(&args, 2))?;
+            // (Server Authority's limits on the server come first, with
+            // Studio's 50-character message for a long name.)
+            check_server_attribute_limits(lua, this, &n, var.as_ref())?;
+            check_attribute_name(&n)?;
             set_attr(lua, this, &n, var)?;
             none()
         }
@@ -6914,6 +7012,9 @@ impl Runtime {
                         "Unable to create an Instance of type \"{class}\""
                     )));
                 }
+                // (Inside a simulation callback under Server Authority the
+                // instance gets a stitch key: stitch.rs.)
+                let script = in_simulation().then(|| running_script(lua)).flatten();
                 let r = {
                     let mut w = world(lua)?;
                     // The constructor's Name (BindableEvent "Event", BloomEffect "Bloom" …).
@@ -6926,6 +7027,10 @@ impl Runtime {
                     // predicted automatically, prediction.rs.)
                     if w.side == Side::Client && w.authority.server {
                         w.predicted.client_made.insert(r);
+                    }
+                    if let (Some(s), true) = (script, w.authority.server) {
+                        let frame = w.sim.frame;
+                        w.stitch.record(r, ustr(&class), crate::stitch::Source::Script(s), frame);
                     }
                     r
                 };
@@ -6957,6 +7062,10 @@ impl Runtime {
                     let b = InstanceBuilder::new(class.as_str()).with_name(name).with_prop_map(props);
                     let r = w.dm().dom.insert(Ref::none(), b);
                     w.structure_changed = true;
+                    if in_simulation() && w.authority.server {
+                        let frame = w.sim.frame;
+                        w.stitch.record(r, ustr(&class), crate::stitch::Source::Instance(src), frame);
+                    }
                     r
                 };
                 domains::assets_cloud::scene::track_instance(lua, r)?;
