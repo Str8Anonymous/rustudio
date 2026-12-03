@@ -55,6 +55,13 @@ pub struct GizmoDrag {
     attachments: Vec<(Ref, Xform, Xform)>,
     /// The applied amount (studs or degrees) for the status readout.
     pub amount: f32,
+    /// Accumulated scale handle delta from prior modifier phases in this drag
+    /// so the readout stays continuous when Alt/Ctrl are toggled mid-drag.
+    amount_base: f32,
+    /// Last `(symmetric, uniform)` modifier state applied during a Scale drag;
+    /// toggling either rebases `parts`/`start_param` onto the live doc instead
+    /// of resetting previously scaled axes or jumping the part's center.
+    scale_mods: Option<(bool, bool)>,
     /// Collisions: the last amount that didn't overlap anything
     /// (`_lastGoodGeometricTransform`).
     last_good: f32,
@@ -613,8 +620,40 @@ impl Editor {
             parts,
             attachments,
             amount: 0.0,
+            amount_base: 0.0,
+            scale_mods: None,
             last_good: 0.0,
         });
+    }
+
+    /// Rebase a Scale drag's working snapshot onto the current live part
+    /// transforms/sizes so toggling Alt (uniform) or Ctrl (symmetric) mid-drag
+    /// continues smoothly from the current dimensions without resetting or
+    /// jumping, while preserving the original pre-drag undo baseline.
+    fn rebase_scale_drag(&mut self, current_param: f32, mods: (bool, bool)) {
+        let Some(drag) = self.drag.as_mut() else {
+            return;
+        };
+        if drag.undo_parts.is_none() {
+            drag.undo_parts = Some(drag.parts.clone());
+        }
+        if drag.undo_pivots.is_none() {
+            drag.undo_pivots = Some(drag.pivots.clone());
+        }
+        for (r, xf, size) in &mut drag.parts {
+            if let Some(inst) = self.game.doc.dom.get_by_ref(*r) {
+                if let Some(Variant::CFrame(cf)) = inst.properties.get(&ustr("CFrame")) {
+                    *xf = Xform::from_cframe(cf);
+                }
+                if let Some(Variant::Vector3(v)) = inst.properties.get(&ustr("Size")) {
+                    *size = rustudio_core::math::v3(*v);
+                }
+            }
+        }
+        drag.amount_base += drag.last_good;
+        drag.start_param = current_param;
+        drag.last_good = 0.0;
+        drag.scale_mods = Some(mods);
     }
 
     pub(crate) fn update_drag(&mut self, rect: Rect, p: Pos2, symmetric: bool, uniform: bool) {
@@ -629,12 +668,38 @@ impl Editor {
         uniform: bool,
         no_snap: bool,
     ) {
+        let Some((h, origin, axes, prev_scale_mods)) = self
+            .drag
+            .as_ref()
+            .map(|d| (d.handle, d.origin, d.axes, d.scale_mods))
+        else {
+            return;
+        };
+        let dir = axes.col(h.axis) * h.sign;
+        let ray = self.game.cam.ray(rect, p);
+        let scale_t = if h.tool == Tool::Scale {
+            let Some(t) = ray.closest_on_line(origin, dir) else {
+                return;
+            };
+            let mods = (symmetric, uniform);
+            match prev_scale_mods {
+                None => {
+                    if let Some(d) = self.drag.as_mut() {
+                        d.scale_mods = Some(mods);
+                    }
+                }
+                Some(prev) if prev != mods => {
+                    self.rebase_scale_drag(t, mods);
+                }
+                Some(_) => {}
+            }
+            Some(t)
+        } else {
+            None
+        };
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
-        let h = drag.handle;
-        let dir = drag.axes.col(h.axis) * h.sign;
-        let ray = self.game.cam.ray(rect, p);
         let move_inc = if self.game.snap_move && !no_snap && self.game.move_inc > 0.0 {
             self.game.move_inc
         } else {
@@ -654,9 +719,7 @@ impl Editor {
                 snap(t - drag.start_param, move_inc)
             }
             Tool::Scale => {
-                let Some(t) = ray.closest_on_line(drag.origin, dir) else {
-                    return;
-                };
+                let t = scale_t.unwrap();
                 let raw_delta = t - drag.start_param;
                 if let Some(extent) = drag_scale_extent(drag, dir, uniform) {
                     crate::part_drag::snap_scale_delta(extent, raw_delta, move_inc, symmetric)
@@ -682,15 +745,7 @@ impl Editor {
             Tool::Select | Tool::None | Tool::Transform => return,
         };
         let prev_amount = drag.amount;
-        drag.amount = wanted;
-        let snapped = match h.tool {
-            Tool::Move | Tool::Scale => move_inc > 0.0,
-            Tool::Rotate => rotate_inc > 0.0,
-            _ => false,
-        };
-        if snapped && (wanted - prev_amount).abs() > 1e-3 {
-            crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
-        }
+        let amount_base = drag.amount_base;
         let drag = drag.clone();
         let make = |d: f32| gizmo_updates(&drag, dir, d, symmetric, uniform);
         // Collisions: stop short of overlapping (TransformHandlesImplementation
@@ -702,7 +757,17 @@ impl Editor {
         } else {
             wanted
         };
+        let total_amount = amount_base + amount;
+        let snapped = match h.tool {
+            Tool::Move | Tool::Scale => move_inc > 0.0,
+            Tool::Rotate => rotate_inc > 0.0,
+            _ => false,
+        };
+        if snapped && (total_amount - prev_amount).abs() > 1e-3 {
+            crate::android_bridge::haptic(crate::android_bridge::HapticKind::Tick);
+        }
         if let Some(d) = self.drag.as_mut() {
+            d.amount = total_amount;
             d.last_good = amount;
         }
         let updates = make(amount);
@@ -964,8 +1029,29 @@ impl Editor {
             if resp.dragged_by(PointerButton::Middle) {
                 self.game.cam.pan(delta.x, delta.y, &prefs);
             }
-            if alt && resp.dragged_by(PointerButton::Primary) && self.drag.is_none() {
-                self.game.cam.orbit(delta.x, delta.y, &prefs);
+            if alt
+                && resp.dragged_by(PointerButton::Primary)
+                && self.drag.is_none()
+                && self.part_drag.is_none()
+                && self.marquee.is_none()
+                && !self.terrain_ed.stroke_active()
+                && !self.plugin_ui.press_taken
+            {
+                // Don't orbit on the first frame of an Alt+handle drag (e.g.
+                // Alt+Scale), which starts later in this frame at `start_drag`.
+                let starting_on_handle = resp.drag_started_by(PointerButton::Primary)
+                    && self.tool != Tool::None
+                    && !self.native_plugins_own_viewport()
+                    && ctx
+                        .input(|i| i.pointer.press_origin())
+                        .or_else(|| resp.hover_pos())
+                        .is_some_and(|p| {
+                            let hs = self.handles(rect);
+                            self.handle_at(&hs, p).is_some()
+                        });
+                if !starting_on_handle {
+                    self.game.cam.orbit(delta.x, delta.y, &prefs);
+                }
             }
         }
         // WASD / Q / E fly the camera wherever the mouse is (Studio), except
@@ -1260,10 +1346,9 @@ impl Editor {
             self.plugin_ui.press_taken = false;
         }
         // Gizmo handles on a part selected in Explorer stay usable even in
-        // Client Play view, without sending a game click underneath them.
+        // Client Play view (including Alt+Scale), without sending a game click underneath them.
         let over_handle = self.drag.is_some()
             || (self.tool != Tool::None
-                && !alt
                 && pointer.is_some_and(|p| self.handle_at(&handles, p).is_some()));
         let in_game = self.game.game_viewport(ui, rect, &resp, gui_took || over_handle) || plugin_took;
         let picking_ref = self.props.ref_pick.is_some();
@@ -1280,10 +1365,11 @@ impl Editor {
         let native_plugin_dragging = !in_game && !alt && !picking_ref && self.native_plugins_viewport_ui(&ctx, &painter, rect, &resp);
         let native_plugin_blocked = native_plugin_dragging || (!in_game && !alt && plugin_owns_viewport);
 
-        // The Terrain Editor's brush has the left button while one is picked.
+        // The Terrain Editor's brush has the left button while one is picked
+        // (and an already-started stroke stays owned even if Alt is pressed mid-stroke).
         let brushing = native_plugin_blocked
             || (!in_game
-                && !alt
+                && (!alt || self.terrain_ed.stroke_active())
                 && !picking_ref
                 && self.native_tool_loaded(crate::plugin_host::builtin_suite::TERRAIN_EDITOR_ID)
                 && self.terrain_brush_ui(&ctx, rect, &resp, pointer, &painter));
@@ -1305,7 +1391,7 @@ impl Editor {
         let box_select_active = touch_look_mode && self.mobile_ui.box_select_mode;
         let primary_drag = resp.dragged_by(PointerButton::Primary)
             && !customizing
-            && (!alt || self.drag.is_some() || self.part_drag.is_some())
+            && (!alt || self.drag.is_some() || self.part_drag.is_some() || self.marquee.is_some())
             && (!in_game || self.drag.is_some())
             && !brushing
             && !picking_ref;
@@ -3832,6 +3918,8 @@ mod gizmo_tests {
             parts: Vec::new(),
             attachments,
             amount: 0.0,
+            amount_base: 0.0,
+            scale_mods: None,
             last_good: 0.0,
         }
     }
@@ -3923,5 +4011,147 @@ mod gizmo_tests {
         let d_multi = crate::part_drag::snap_scale_delta(m_ext, 1.50, 0.25, false);
         let u_multi = gizmo_updates(&multi_drag, dir, d_multi, false, false);
         assert!((u_multi[0].2.y - 2.75).abs() < 1e-4, "got {:?}", u_multi[0].2);
+    }
+
+    fn scale_test_editor(size: Vec3, pos: Vec3) -> (crate::app::RustudioApp, Ref, Rect) {
+        let ctx = egui::Context::default();
+        let mut harness = crate::app::Harness::test_empty();
+        harness.no_plugins = true;
+        harness.no_addons = true;
+        let mut app = crate::app::RustudioApp::new_in(&ctx, None, None, None, harness, false);
+        let ed = &mut app.ed;
+        ed.game.doc = rustudio_core::doc::Document::new_place();
+        ed.game.scene = rustudio_render::scene::Scene::default();
+        ed.game.cam = rustudio_render::camera::Camera::default();
+        ed.game.cam.pos = Vec3::new(0.0, 4.0, 20.0);
+        ed.game.cam.yaw = 0.0;
+        ed.game.cam.pitch = 0.0;
+        ed.game.snap_move = true;
+        ed.game.move_inc = 0.25;
+        ed.collisions = false;
+        ed.tool = Tool::Scale;
+        let ws = ed.game.doc.workspace().unwrap();
+        let r = ed.game.doc.insert(
+            ws,
+            rustudio_core::doc::new_part("ScalePart", 1, pos, size, [160, 160, 160]),
+        );
+        ed.select(vec![r]);
+        ed.game.scene.sync(&mut ed.game.doc);
+        ed.game.doc.clear_history();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(1000.0, 700.0));
+        (app, r, rect)
+    }
+
+    fn part_size_pos(ed: &Editor, r: Ref) -> (Vec3, Vec3) {
+        let inst = ed.game.doc.dom.get_by_ref(r).unwrap();
+        let Variant::Vector3(s) = inst.properties.get(&ustr("Size")).unwrap() else {
+            panic!("missing Size");
+        };
+        let Variant::CFrame(cf) = inst.properties.get(&ustr("CFrame")).unwrap() else {
+            panic!("missing CFrame");
+        };
+        (rustudio_core::math::v3(*s), Xform::from_cframe(cf).pos)
+    }
+
+    #[test]
+    fn releasing_alt_during_scale_preserves_uniform_scale_and_single_undo() {
+        let orig_size = Vec3::new(4.0, 2.0, 2.0);
+        let orig_pos = Vec3::new(0.0, 4.0, 0.0);
+        let (mut app, r, rect) = scale_test_editor(orig_size, orig_pos);
+        let ed = &mut app.ed;
+
+        let p0 = ed.game.cam.project(rect, orig_pos + Vec3::X * 2.0).unwrap();
+        let p1 = ed.game.cam.project(rect, orig_pos + Vec3::X * 4.0).unwrap();
+        let p2 = ed.game.cam.project(rect, orig_pos + Vec3::X * 5.0).unwrap();
+
+        ed.start_drag(rect, Handle { tool: Tool::Scale, axis: 0, sign: 1.0 }, p0);
+        // Scale uniformly with Alt held (+2 along +X => 4->6, 2->3, 2->3).
+        ed.update_drag_with_modifiers(rect, p1, false, true, false);
+        let (s_alt, pos_alt) = part_size_pos(ed, r);
+        assert!((s_alt - Vec3::new(6.0, 3.0, 3.0)).length() < 1e-3, "got {s_alt:?}");
+
+        // Release Alt while mouse stays at p1: must NOT reset Y/Z back to 2.0!
+        ed.update_drag_with_modifiers(rect, p1, false, false, false);
+        let (s_rel, pos_rel) = part_size_pos(ed, r);
+        assert!((s_rel - s_alt).length() < 1e-4, "releasing Alt reset size: {s_rel:?} vs {s_alt:?}");
+        assert!((pos_rel - pos_alt).length() < 1e-4, "releasing Alt jumped pos: {pos_rel:?} vs {pos_alt:?}");
+
+        // Continuing to drag +1 along +X without Alt scales ONLY X (6->7) while Y/Z remain 3.
+        ed.update_drag_with_modifiers(rect, p2, false, false, false);
+        let (s_cont, _) = part_size_pos(ed, r);
+        assert!((s_cont - Vec3::new(7.0, 3.0, 3.0)).length() < 1e-3, "got {s_cont:?}");
+
+        // Finishing the drag records ONE undo step back to the original pre-drag state.
+        ed.finish_drag();
+        assert!(ed.game.doc.undo().is_some());
+        let (s_undo, pos_undo) = part_size_pos(ed, r);
+        assert!((s_undo - orig_size).length() < 1e-4, "undo size mismatch: {s_undo:?}");
+        assert!((pos_undo - orig_pos).length() < 1e-4, "undo pos mismatch: {pos_undo:?}");
+    }
+
+    #[test]
+    fn releasing_ctrl_or_pressing_alt_mid_scale_does_not_jump() {
+        let orig_size = Vec3::new(4.0, 2.0, 2.0);
+        let orig_pos = Vec3::new(0.0, 4.0, 0.0);
+        let (mut app, r, rect) = scale_test_editor(orig_size, orig_pos);
+        let ed = &mut app.ed;
+
+        let p0 = ed.game.cam.project(rect, orig_pos + Vec3::X * 2.0).unwrap();
+        let p1 = ed.game.cam.project(rect, orig_pos + Vec3::X * 3.0).unwrap();
+        let p2 = ed.game.cam.project(rect, orig_pos + Vec3::X * 4.0).unwrap();
+
+        ed.start_drag(rect, Handle { tool: Tool::Scale, axis: 0, sign: 1.0 }, p0);
+        // Symmetric scale with Ctrl (+1 on handle => +2 total, stays centered at x=0).
+        ed.update_drag_with_modifiers(rect, p1, true, false, false);
+        let (s_ctrl, pos_ctrl) = part_size_pos(ed, r);
+        assert!((s_ctrl - Vec3::new(6.0, 2.0, 2.0)).length() < 1e-3, "got {s_ctrl:?}");
+        assert!((pos_ctrl - orig_pos).length() < 1e-3, "got {pos_ctrl:?}");
+
+        // Release Ctrl at p1: must keep 6x2x2 centered at x=0 (no halving or center jump).
+        ed.update_drag_with_modifiers(rect, p1, false, false, false);
+        let (s_after, pos_after) = part_size_pos(ed, r);
+        assert!((s_after - s_ctrl).length() < 1e-4, "releasing Ctrl jumped size: {s_after:?}");
+        assert!((pos_after - pos_ctrl).length() < 1e-4, "releasing Ctrl jumped pos: {pos_after:?}");
+
+        // Press Alt at p1: must NOT instantaneously expand Y/Z before mouse moves.
+        ed.update_drag_with_modifiers(rect, p1, false, true, false);
+        let (s_press_alt, _) = part_size_pos(ed, r);
+        assert!((s_press_alt - s_ctrl).length() < 1e-4, "pressing Alt jumped size: {s_press_alt:?}");
+
+        // Dragging further to p2 (+1 along +X) with Alt scales uniformly from 6x2x2 (factor 7/6).
+        ed.update_drag_with_modifiers(rect, p2, false, true, false);
+        let (s_u, _) = part_size_pos(ed, r);
+        let expected = Vec3::new(7.0, 2.0 * (7.0 / 6.0), 2.0 * (7.0 / 6.0));
+        assert!((s_u - expected).length() < 1e-3, "got {s_u:?}, expected {expected:?}");
+    }
+
+    #[test]
+    fn releasing_alt_during_colliding_scale_keeps_clamped_size() {
+        let orig_size = Vec3::new(4.0, 2.0, 2.0);
+        let orig_pos = Vec3::new(0.0, 4.0, 0.0);
+        let (mut app, r, rect) = scale_test_editor(orig_size, orig_pos);
+        let ed = &mut app.ed;
+        // Place a blocker wall with left face at x = 4.0 (2 studs past orig +X face at x = 2.0).
+        let ws = ed.game.doc.workspace().unwrap();
+        ed.game.doc.insert(
+            ws,
+            rustudio_core::doc::new_part("Wall", 1, Vec3::new(5.0, 4.0, 0.0), Vec3::new(2.0, 10.0, 10.0), [120, 120, 120]),
+        );
+        ed.game.scene.sync(&mut ed.game.doc);
+        ed.collisions = true;
+
+        let p0 = ed.game.cam.project(rect, orig_pos + Vec3::X * 2.0).unwrap();
+        let p_far = ed.game.cam.project(rect, orig_pos + Vec3::X * 8.0).unwrap();
+
+        ed.start_drag(rect, Handle { tool: Tool::Scale, axis: 0, sign: 1.0 }, p0);
+        // Drag past wall with Alt held: stops right at the wall (+2 studs => 6x3x3).
+        ed.update_drag_with_modifiers(rect, p_far, false, true, false);
+        let (s_clamped, _) = part_size_pos(ed, r);
+        assert!((s_clamped.x - 6.0).abs() < 0.05 && (s_clamped.y - 3.0).abs() < 0.05, "got {s_clamped:?}");
+
+        // Release Alt while pointer is still past wall: must keep clamped size, not snap back to 0!
+        ed.update_drag_with_modifiers(rect, p_far, false, false, false);
+        let (s_rel, _) = part_size_pos(ed, r);
+        assert!((s_rel - s_clamped).length() < 1e-3, "releasing Alt with collisions reset size: {s_rel:?} vs {s_clamped:?}");
     }
 }

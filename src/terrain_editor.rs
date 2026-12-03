@@ -355,6 +355,11 @@ impl Default for TerrainEditor {
 }
 
 impl TerrainEditor {
+    /// Whether a terrain brush stroke or region handle drag is currently active.
+    pub fn stroke_active(&self) -> bool {
+        self.stroke.is_some() || self.region_drag.is_some()
+    }
+
     /// Plane Lock Manual's plane: PlaneTransform = CFrame.Angles(π/2, 0, 0)
     /// (normal +Y) turned by the Rotation row, at the Position row.
     pub fn manual_plane(&self) -> (Vec3, Vec3) {

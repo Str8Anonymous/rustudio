@@ -1571,7 +1571,8 @@ pub(crate) fn safe_amount(last_good: f32, wanted: f32, eps: f32, overlaps: impl 
     if !overlaps(wanted) {
         return wanted;
     }
-    let (mut a, mut b) = (last_good, wanted);
+    let start = if overlaps(last_good) && !overlaps(0.0) { 0.0 } else { last_good };
+    let (mut a, mut b) = (start, wanted);
     for _ in 0..rustudio_core::mech::COLLISION_STEPS {
         if (a - b).abs() < eps {
             break;
@@ -1583,8 +1584,8 @@ pub(crate) fn safe_amount(last_good: f32, wanted: f32, eps: f32, overlaps: impl 
             a = m;
         }
     }
-    if (a - last_good).abs() < 0.001 {
-        last_good
+    if (a - start).abs() < 0.001 {
+        start
     } else {
         a
     }

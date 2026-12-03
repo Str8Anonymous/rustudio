@@ -1459,8 +1459,53 @@ impl Editor {
             return;
         }
         let text_box = self.plugin_ui.has_text_focus();
+        let mods = ctx.input(|i| i.modifiers);
+        let mod_keys = [
+            (mods.shift, "LeftShift"),
+            (mods.ctrl || mods.command, "LeftControl"),
+            (mods.alt, "LeftAlt"),
+        ];
+        // (keys typed into a widget aren't UserInputService's either)
+        let in_widget = self.plugin_ui.slots.iter().any(|s| s.focused);
         if ctx.egui_wants_keyboard_input() && !text_box {
+            // Release any modifier that went up while an egui text field had
+            // focus so plugins don't see Alt/Ctrl/Shift stuck down afterward.
+            for (down, name) in mod_keys {
+                if !down && self.plugin_ui.keys_down.remove(name) && !in_widget {
+                    self.plugin_ui.queue.push(In::Uis {
+                        state: "End",
+                        uit: "Keyboard",
+                        key: name.to_string(),
+                        pos: [0.0; 3],
+                        delta: [0.0; 2],
+                        gp: false,
+                    });
+                }
+            }
             return;
+        }
+        // egui does not emit `Event::Key` for standalone modifier press/release
+        // transitions; synthesize them from `modifiers` so edit plugins (such as
+        // Roblox's Draggers) observe LeftAlt/LeftControl/LeftShift cleanly.
+        for (down, name) in mod_keys {
+            let was_down = self.plugin_ui.keys_down.contains(name);
+            if down != was_down {
+                if down {
+                    self.plugin_ui.keys_down.insert(name.to_string());
+                } else {
+                    self.plugin_ui.keys_down.remove(name);
+                }
+                if !in_widget {
+                    self.plugin_ui.queue.push(In::Uis {
+                        state: if down { "Begin" } else { "End" },
+                        uit: "Keyboard",
+                        key: name.to_string(),
+                        pos: [0.0; 3],
+                        delta: [0.0; 2],
+                        gp: false,
+                    });
+                }
+            }
         }
         let keys: Vec<(egui::Key, bool)> = ctx.input(|i| {
             i.raw
@@ -1478,8 +1523,6 @@ impl Editor {
                 .collect()
         });
         let active = self.plugins.active_plugin().is_some();
-        // (keys typed into a widget aren't UserInputService's either)
-        let in_widget = self.plugin_ui.slots.iter().any(|s| s.focused);
         for (k, down) in keys {
             let Some(name) = key_name(k) else { continue };
             if down {
