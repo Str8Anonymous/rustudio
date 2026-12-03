@@ -43,6 +43,9 @@ mod drag_input;
 mod hum_glue;
 #[path = "play_npc.rs"]
 mod npc;
+#[cfg(test)]
+#[path = "play_authority_tests.rs"]
+mod authority_tests;
 
 /// The player's character (refs are server-side).
 pub struct Character {
@@ -406,6 +409,9 @@ impl ServerPhase {
 
 pub struct PlaySession {
     pub mode: RunMode,
+    /// The settings this session plays with: Workspace.AuthorityMode Server
+    /// forces its five on (rustudio_core::authority), set once at Play start.
+    pub authority: rustudio_core::authority::Effective,
     /// Place content loads only Roblox content while this session lives
     /// (assets::place_content_allowed).
     _scripts_running: Option<rustudio_core::assets::ScriptsRunning>,
@@ -512,6 +518,7 @@ impl PlaySession {
             npcs: Default::default(),
             own_client: Default::default(),
             mode,
+            authority: Default::default(),
             _scripts_running: None,
             saved_doc: Some(saved_doc),
             saved_cam,
@@ -965,6 +972,7 @@ impl Game {
         }
         let play_doc = teleport.as_ref().map_or(&self.doc, |destination| &destination.doc);
         let signal_mode = SignalMode::of(play_doc);
+        let authority = rustudio_core::authority::effective(play_doc);
         let server = match new_side(mode, Side::Server, two, signal_mode) {
             Ok(s) => s,
             Err(e) => {
@@ -1159,6 +1167,7 @@ impl Game {
         {
             w.groups = groups.clone();
             w.avatar = self.account.avatar().cloned();
+            w.authority = authority;
             // The session's first replication phase runs before
             // finish_client_phase can set this: a client World that thinks
             // it is fixed-step drains the whole join/streaming backlog
@@ -1174,6 +1183,7 @@ impl Game {
             map,
             physics: PlayPhysics(Some(Box::new(physics))),
             gamepads: if two { crate::gamepad::Gamepads::new() } else { Default::default() },
+            authority,
             ..PlaySession::new(mode, saved_doc, self.cam.clone(), saved_sel)
         });
         self.add_chat_stub();

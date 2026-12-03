@@ -52,6 +52,7 @@ pub mod engine_flags;
 pub type RefMap = std::collections::HashMap<rbx_dom_weak::types::Ref, rbx_dom_weak::types::Ref, rustc_hash::FxBuildHasher>;
 pub mod editable_source;
 pub mod attachment;
+pub mod authority;
 pub mod game_settings;
 pub mod mobile_layout;
 pub mod rustudio_settings;

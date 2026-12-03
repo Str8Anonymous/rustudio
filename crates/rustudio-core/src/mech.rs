@@ -344,6 +344,9 @@ pub const JUMP_POWER: f32 = 50.0; // Humanoid.JumpPower default (used when UseJu
 #[allow(dead_code)] // used by library.luau __rs_seat (same number)
 pub const SEAT_WELD_MIN_ROOT_HEIGHT: f32 = 0.05; // R6 SeatWeld C1.Y = -(max(root.Size.Y, 0.05) × 0.5 + 0.5); R15 from the rig attachments (library.luau __rs_seat)
 pub const PLAYER_SCRIPTS_DEFAULT_IAS: bool = false; // Workspace.PlayerScriptsUseInputActionSystem Default means the classic PlayerScripts (Roblox's rollout phase 1, 2026; phase 2 — Default = Enabled — not before early 2027; devforum "Input Action System: PlayerScripts rollout" t/4678416). Flip when Roblox does.
+// Server Authority (crates/rustudio-core/src/authority.rs)
+pub const USE_FIXED_SIMULATION_DEFAULT: bool = false; // Workspace.UseFixedSimulation Default: off. RolloutState Default tracks the engine's rollout phase and fixed simulation is opt-in today (Roblox's RolloutState docs; the Server Authority "Full Release" post). Flip when Roblox does
+pub const NEXT_GEN_REPLICATION_DEFAULT: bool = false; // Workspace.NextGenerationReplication Default: off, for the same reason (opt-in today)
 pub const PROJECT_DEBOUNCE_MS: u64 = 150; // a project folder's disk changes are applied once the folder has been quiet this long (well inside the 1 s promise)
 pub const SEAT_COOLDOWN_S: f32 = 1.0; // after leaving a seat the humanoid doesn't sit again for this long (estimated; Roblox debounces re-sitting)
 

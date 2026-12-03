@@ -2473,6 +2473,20 @@
    "source": "Roblox Studio's Device Simulator, measured: about 46 points across"
   },
   {
+   "name": "UseFixedSimulation Default is on",
+   "group": "server authority",
+   "value": 0,
+   "unit": "bool",
+   "source": "Roblox's RolloutState docs and the Server Authority Full Release post: Default follows the rollout phase; fixed simulation is opt-in today"
+  },
+  {
+   "name": "NextGenerationReplication Default is on",
+   "group": "server authority",
+   "value": 0,
+   "unit": "bool",
+   "source": "Roblox's RolloutState docs and the Server Authority Full Release post: Default follows the rollout phase; opt-in today"
+  },
+  {
    "name": "throttled frame rate",
    "group": "performance",
    "value": 30,

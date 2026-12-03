@@ -165,6 +165,9 @@ pub struct World {
     now: Vec<(Ref, String, Vec<Value>, u64)>,
     /// The place's Workspace.SignalBehavior, read when the world is made.
     pub signal_mode: signal_timing::SignalMode,
+    /// The settings Play runs with (Workspace.AuthorityMode Server forces
+    /// its five on: rustudio_core::authority), set at Play start.
+    pub authority: rustudio_core::authority::Effective,
     /// Re-entrancy depth fires made now get (set while a deferred event's
     /// handlers run).
     defer_depth: u32,
@@ -827,6 +830,7 @@ impl World {
     pub fn new(doc: Document, mode: RunMode) -> Self {
         World {
             signal_mode: signal_timing::SignalMode::of(&doc),
+            authority: rustudio_core::authority::effective(&doc),
             doc: Some(doc),
             shutdown_requested: false,
             mode,

@@ -236,6 +236,11 @@ fn parse(text: &str) -> Option<Rules> {
                 Some(l) => (sandbox_of(Some(l)), 0),
                 None => (0, 0),
             };
+            // Game scripts read Workspace.AuthorityMode in Studio 0.749
+            // (`workspace.AuthorityMode` is Enum.AuthorityMode.Server on
+            // both sides; the reference page says None). This dump still tags
+            // the read RobloxScriptSecurity; writing stays refused.
+            let rs = if class == "Workspace" && name == "AuthorityMode" { 0 } else { rs };
             let rule = Rule {
                 class,
                 kind,

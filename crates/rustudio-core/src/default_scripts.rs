@@ -453,7 +453,12 @@ fn project_starter_player(path: &Path, base: &Path) -> Result<Node, String> {
 /// 0, Disabled 1, Enabled 2) asks for the Input Action System player
 /// scripts: Enabled, or Default once Roblox's rollout makes Default mean
 /// that (`mech::PLAYER_SCRIPTS_DEFAULT_IAS`; see the module docs).
-fn input_action_system_on(doc: &Document) -> bool {
+pub(crate) fn input_action_system_on(doc: &Document) -> bool {
+    // AuthorityMode Server plays with them whatever the file says
+    // (authority.rs).
+    if crate::authority::mode(doc) == crate::authority::Mode::Server {
+        return true;
+    }
     let state = doc
         .workspace()
         .and_then(|ws| crate::doc::enum_u32(doc.prop(ws, "PlayerScriptsUseInputActionSystem")))
@@ -462,6 +467,23 @@ fn input_action_system_on(doc: &Document) -> bool {
         2 => true,
         1 => false,
         _ => crate::mech::PLAYER_SCRIPTS_DEFAULT_IAS,
+    }
+}
+
+/// AuthorityMode Server: the PlayerModule's `ServerAuthority` scripts
+/// (ServerAuthorityServer, ServerAuthorityClient), disabled in Roblox's
+/// project file, run. Measured in Studio 0.749: both read
+/// `Enabled = true` at Play on both sides.
+fn enable_server_authority(doc: &mut Document, module: Ref) {
+    let Some(sa) = child_named(doc, module, "ServerAuthority") else { return };
+    let scripts: Vec<Ref> = doc.dom.get_by_ref(sa).map(|i| i.children().to_vec()).unwrap_or_default();
+    for r in scripts {
+        if let Some(i) = doc.dom.get_by_ref_mut(r) {
+            if i.class == "Script" || i.class == "LocalScript" {
+                i.properties.insert(rbx_dom_weak::ustr("Enabled"), Variant::Bool(true));
+                i.properties.remove(&rbx_dom_weak::ustr("Disabled"));
+            }
+        }
     }
 }
 
@@ -553,7 +575,11 @@ fn insert_player_scripts_from(doc: &mut Document, root_dir: &Path) -> Result<Vec
                     && (create_default || child.name != "PlayerModule")
                 {
                     added.push(if child.name == "PlayerModule" { "PlayerModule" } else { "StarterPlayer" });
+                    let is_module = child.name == "PlayerModule";
                     let r = doc.dom.insert(sp, child.builder());
+                    if is_module && crate::authority::mode(doc) == crate::authority::Mode::Server {
+                        enable_server_authority(doc, r);
+                    }
                     doc.mark_tree(r);
                 }
             }
@@ -1063,5 +1089,37 @@ mod tests {
         let anim = child_named(&d, ch, "Animate").unwrap();
         assert_eq!(len(&d, anim), 28802);
         assert!(child_named(&d, anim, "walk").is_some());
+    }
+
+    /// AuthorityMode Server: the PlayerModule's ServerAuthority scripts run
+    /// (Studio 0.749: both `Enabled` at Play); an
+    /// Automatic place keeps them off, as the project file has them.
+    #[test]
+    fn server_authority_enables_the_player_module_scripts() {
+        let Some(_) = studio_dir() else { return }; // no Studio install on this machine
+        let enabled = |server: bool| {
+            let mut d = place_with_flag(2);
+            if server {
+                crate::authority::set_server(&mut d);
+            }
+            insert_player_scripts(&mut d).unwrap();
+            let root = d.dom.root_ref();
+            let sp = d.find_child(root, "StarterPlayer").unwrap();
+            let sa = child_named(&d, child_named(&d, sp, "PlayerModule").unwrap(), "ServerAuthority").unwrap();
+            ["ServerAuthorityServer", "ServerAuthorityClient"].map(|n| {
+                d.prop(child_named(&d, sa, n).unwrap(), "Enabled") == Some(Variant::Bool(true))
+            })
+        };
+        assert_eq!(enabled(true), [true, true]);
+        assert_eq!(enabled(false), [false, false]);
+        // Server alone asks for the Input Action System layout.
+        let mut d = place_with_flag(1);
+        crate::authority::set_server(&mut d);
+        let ws = d.workspace().unwrap();
+        d.dom.get_by_ref_mut(ws).unwrap().properties.insert(
+            rbx_dom_weak::ustr("PlayerScriptsUseInputActionSystem"),
+            Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
+        );
+        assert!(input_action_system_on(&d));
     }
 }

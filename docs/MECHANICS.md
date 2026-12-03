@@ -82,6 +82,21 @@
 | CoreScript flags | with Roblox's CoreScripts on, Play reads Roblox's served client flags (`clientsettingscdn.roblox.com`, PCDesktopClient, no sign-in), kept on disk and fetched again once a day old (`client_flags::MAX_AGE`); a flag reads Studio's measured value first, then the served one, then the CoreScript's own default | Roblox's clients read the same document at every launch; the day is estimated |
 | Networked client | a client whose server simulates the place in another process (`Physics::make_all_external`) simulates its own character and the parts the server gave it (`set_owned`, network ownership) and reports their states (`owned_assemblies`); every other part is a fixed collider moved by its CFrame writes. Its frame's world steps as a job beside the gameplay thread, and a constraint or mover on fixed parts alone makes no connector | Roblox's network ownership (Roblox docs "Network ownership": the owner simulates a part and sends its state); Studio's `PhysicsJob` is a DataModel job of its own |
 
+## Server Authority
+
+Workspace.AuthorityMode Server (crates/rustudio-core/src/authority.rs). Studio
+0.749 was measured with small test places (one per behaviour,
+2026-12-03).
+
+| Value | Setting | Source |
+|---|---|---|
+| AuthorityMode of a place without it | Automatic | rbx-dom's reflection database (Studio 0.741's defaults); Studio 0.749's Properties window |
+| Setting Server in Properties | also sets NextGenerationReplication Enabled, PlayerScriptsUseInputActionSystem Enabled, SignalBehavior Deferred, UseFixedSimulation Enabled, StreamingEnabled true, in one undo step; setting Automatic changes nothing else | Roblox docs (Server authority model, Setup); Automatic's behaviour estimated |
+| Play of a Server place whose file disagrees | plays with the five values (signals Deferred, streaming on, the Input Action System PlayerModule), while scripts read the file's StreamingEnabled and the file is not changed | estimate (Studio 0.749 measured a consistent place only) |
+| PlayerModule.ServerAuthority scripts | ServerAuthorityServer and ServerAuthorityClient Enabled at Play under Server (disabled in Roblox's project file) | measured in Studio 0.749 |
+| Workspace.AuthorityMode from a game script | readable (Enum.AuthorityMode.Server on both sides), writing refused | measured in Studio 0.749 (writing not measured) |
+| UseFixedSimulation / NextGenerationReplication Default | off (`USE_FIXED_SIMULATION_DEFAULT`, `NEXT_GEN_REPLICATION_DEFAULT`) | Roblox's RolloutState docs: Default follows the rollout phase, and both are opt-in today (the Server Authority "Full Release" post); flip when Roblox does |
+
 ## Character (Play)
 
 | Value | Number | Source |

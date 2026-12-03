@@ -94,6 +94,18 @@ Device Simulator):
 | Virtual controller (Controller Emulator): gamepad InputBegan / Changed / Ended from keys, GamepadConnected / Disconnected, GamepadEnabled, PreferredInput Gamepad | **done**: Studio's key map and events; Roblox's PlayerModule walks and jumps from it |
 | GuiObject.TouchTap | open: not fired yet (GuiObjects get the Touch InputBegan / InputEnded and their buttons' MouseButton1Click / Activated) |
 
+## Server Authority
+
+Workspace.AuthorityMode was loaded and saved and nothing read it: a Server
+Authority place played as a classic one. Measured against Studio 0.749 with
+small test places (details in docs/MECHANICS.md, Server
+Authority):
+
+| Member | Status |
+|---|---|
+| AuthorityMode and its five settings (NextGenerationReplication, PlayerScriptsUseInputActionSystem, SignalBehavior, UseFixedSimulation, StreamingEnabled) | **done**: setting Server in Properties sets the five in the same undo step; Play runs a Server place with them whatever the file says (estimate); the PlayerModule's ServerAuthority scripts run (measured) |
+| Workspace.AuthorityMode read by game scripts | **done**: readable on both sides (measured; the API dump still says RobloxScriptSecurity), not writable |
+
 ## Round 19: the whole corpus, and what was wrong rather than missing
 
 Ranked by `RUSTUDIO_GAPS` calls summed over the six fidelity places (Place A's
