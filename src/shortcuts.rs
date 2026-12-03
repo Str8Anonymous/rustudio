@@ -901,7 +901,7 @@ impl Editor {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Keyboard Shortcuts").color(theme::TEXT_DIM));
+                    ui.label(RichText::new("Keyboard Shortcuts").color(theme::text_dim()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mod_label = if modified_count > 0 {
                             format!("Modified ({modified_count})")
@@ -929,7 +929,7 @@ impl Editor {
                     ui.label(
                         RichText::new("Press any key combination…  (Backspace to unbind, Esc to cancel)")
                             .small()
-                            .color(theme::ACCENT),
+                            .color(theme::accent()),
                     );
                 }
 
@@ -978,7 +978,7 @@ impl Editor {
                                     };
                                     ui.label(name_text);
                                     if r.is_plugin {
-                                        ui.label(RichText::new("Plugin").small().color(theme::TEXT_DIM));
+                                        ui.label(RichText::new("Plugin").small().color(theme::text_dim()));
                                     }
                                 });
 
@@ -996,9 +996,9 @@ impl Editor {
 
                                 ui.horizontal(|ui| {
                                     let display = if editing {
-                                        RichText::new("Press keys…").color(theme::ACCENT)
+                                        RichText::new("Press keys…").color(theme::accent())
                                     } else if r.shortcut.is_empty() {
-                                        RichText::new("—").color(theme::TEXT_DIM)
+                                        RichText::new("—").color(theme::text_dim())
                                     } else if has_conflict {
                                         RichText::new(shortcut_label(&r.shortcut).into_owned())
                                             .color(Color32::from_rgb(235, 175, 55))
@@ -1053,7 +1053,7 @@ impl Editor {
                                     ui.horizontal(|ui| {
                                         ui.label(&r.description);
                                         if !r.alt_hint.is_empty() {
-                                            ui.label(RichText::new(&r.alt_hint).small().color(theme::TEXT_DIM));
+                                            ui.label(RichText::new(&r.alt_hint).small().color(theme::text_dim()));
                                         } else if r.modified && !r.default_shortcut.is_empty() {
                                             ui.label(
                                                 RichText::new(format!(
@@ -1061,7 +1061,7 @@ impl Editor {
                                                     shortcut_label(&r.default_shortcut)
                                                 ))
                                                 .small()
-                                                .color(theme::TEXT_DIM),
+                                                .color(theme::text_dim()),
                                             );
                                         }
                                     });

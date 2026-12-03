@@ -325,8 +325,8 @@ pub fn highlight_with_overlays(
             }
 
             let underline = match sev {
-                Some(runtime::DiagSeverity::Error) => Stroke::new(1.5, theme::ERROR),
-                Some(runtime::DiagSeverity::Warning) => Stroke::new(1.5, theme::WARN),
+                Some(runtime::DiagSeverity::Error) => Stroke::new(1.5, theme::error()),
+                Some(runtime::DiagSeverity::Warning) => Stroke::new(1.5, theme::warn()),
                 None => Stroke::NONE,
             };
             let background = if match_kind == 2 {
@@ -633,7 +633,7 @@ impl Editor {
         self.live_draft_toolbar(ui,r);
         let Some(_inst) = self.game.doc.dom.get_by_ref(r) else {
             ui.add_space(12.0);
-            ui.label(RichText::new("This script is not in the DataModel being shown (it may belong to the edit copy while playing).").color(theme::TEXT_DIM));
+            ui.label(RichText::new("This script is not in the DataModel being shown (it may belong to the edit copy while playing).").color(theme::text_dim()));
             return;
         };
         let remote_cursors = self.live_script_remote_cursors(r);
@@ -967,10 +967,10 @@ impl Editor {
                     let mut gutter = LayoutJob::default();
                     for n in 1..=lines {
                         let c = match line_sev.get(&n) {
-                            Some(runtime::DiagSeverity::Error) => theme::ERROR,
-                            Some(runtime::DiagSeverity::Warning) => theme::WARN,
-                            None if caret_line == Some(n) => theme::TEXT,
-                            None => theme::TEXT_DIM,
+                            Some(runtime::DiagSeverity::Error) => theme::error(),
+                            Some(runtime::DiagSeverity::Warning) => theme::warn(),
+                            None if caret_line == Some(n) => theme::text(),
+                            None => theme::text_dim(),
                         };
                         let nl = if n == lines { "" } else { "\n" };
                         gutter.append(
@@ -988,9 +988,9 @@ impl Editor {
                         egui::vec2(galley.size().x + 14.0, galley.size().y.max(row_h)),
                         egui::Sense::hover(),
                     );
-                    ui.painter().rect_filled(rect, 0.0, theme::PANEL_DARK);
+                    ui.painter().rect_filled(rect, 0.0, theme::panel_dark());
                     ui.painter()
-                        .galley(rect.min + egui::vec2(5.0, 2.0), galley, theme::TEXT_DIM);
+                        .galley(rect.min + egui::vec2(5.0, 2.0), galley, theme::text_dim());
                     decor::paint_diff_gutter(ui.painter(), rect, rect.min.y + 2.0, row_h, &buf.diff_lines);
                     if gutter_resp.hovered() {
                         if let Some(pos) = ui.ctx().pointer_hover_pos() {
@@ -1284,7 +1284,7 @@ impl Editor {
                 egui::Sense::click(),
             );
             let sticky_bg = if sticky_resp.hovered() {
-                theme::HOVER_BG
+                theme::hover_bg()
             } else {
                 Color32::from_rgba_unmultiplied(
                     bg.r().saturating_add(10),
@@ -1296,18 +1296,18 @@ impl Editor {
             ui.painter().rect_filled(sticky_rect, 0.0, sticky_bg);
             ui.painter().line_segment(
                 [sticky_rect.left_bottom(), sticky_rect.right_bottom()],
-                Stroke::new(1.0, theme::DIVIDER),
+                Stroke::new(1.0, theme::divider()),
             );
             ui.painter().line_segment(
                 [sticky_rect.right_top(), sticky_rect.right_bottom()],
-                Stroke::new(1.0, theme::DIVIDER),
+                Stroke::new(1.0, theme::divider()),
             );
             ui.painter().with_clip_rect(sticky_rect.shrink2(egui::vec2(8.0, 0.0))).text(
                 egui::pos2(sticky_rect.min.x + 10.0, sticky_rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 format!("{:>4}  {}", sf.start_line, sf.header),
                 FontId::monospace(11.5),
-                theme::TEXT_DIM,
+                theme::text_dim(),
             );
             if sticky_resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -1330,12 +1330,12 @@ impl Editor {
             .show(ui.ctx(), |ui| {
                 egui::Frame::NONE
                     .fill(Color32::from_rgba_unmultiplied(
-                        theme::PANEL.r(),
-                        theme::PANEL.g(),
-                        theme::PANEL.b(),
+                        theme::panel().r(),
+                        theme::panel().g(),
+                        theme::panel().b(),
                         236,
                     ))
-                    .stroke(Stroke::new(1.0, theme::DIVIDER))
+                    .stroke(Stroke::new(1.0, theme::divider()))
                     .corner_radius(6.0)
                     .shadow(egui::epaint::Shadow {
                         offset: [0, 3],
@@ -1354,11 +1354,11 @@ impl Editor {
                             } else {
                                 if error_count > 0 {
                                     let btn = egui::Button::new(
-                                        RichText::new(format!("✖ {error_count}")).size(11.5).color(theme::ERROR),
+                                        RichText::new(format!("✖ {error_count}")).size(11.5).color(theme::error()),
                                     )
-                                    .fill(if buf.show_diags { theme::ACTIVE_TAB } else { Color32::TRANSPARENT })
+                                    .fill(if buf.show_diags { theme::active_tab() } else { Color32::TRANSPARENT })
                                     .stroke(if buf.show_diags {
-                                        Stroke::new(1.0, theme::DIVIDER)
+                                        Stroke::new(1.0, theme::divider())
                                     } else {
                                         Stroke::NONE
                                     })
@@ -1369,11 +1369,11 @@ impl Editor {
                                 }
                                 if warning_count > 0 {
                                     let btn = egui::Button::new(
-                                        RichText::new(format!("⚠ {warning_count}")).size(11.5).color(theme::WARN),
+                                        RichText::new(format!("⚠ {warning_count}")).size(11.5).color(theme::warn()),
                                     )
-                                    .fill(if buf.show_diags { theme::ACTIVE_TAB } else { Color32::TRANSPARENT })
+                                    .fill(if buf.show_diags { theme::active_tab() } else { Color32::TRANSPARENT })
                                     .stroke(if buf.show_diags {
-                                        Stroke::new(1.0, theme::DIVIDER)
+                                        Stroke::new(1.0, theme::divider())
                                     } else {
                                         Stroke::NONE
                                     })
@@ -1391,7 +1391,7 @@ impl Editor {
                                     egui::pos2(sep_rect.center().x, sep_rect.min.y),
                                     egui::pos2(sep_rect.center().x, sep_rect.max.y),
                                 ],
-                                Stroke::new(1.0, theme::DIVIDER),
+                                Stroke::new(1.0, theme::divider()),
                             );
 
                             let find_tip = if mobile { "Find & Replace" } else { "Find & Replace (Ctrl+F / Ctrl+H)" };
@@ -1412,10 +1412,10 @@ impl Editor {
 
         // Collapsible Bottom Problems Drawer (above status footer — never shifts the top of code!)
         if problems_rect.height() >= 32.0 && buf.show_diags && !all_diags.is_empty() {
-            ui.painter().rect_filled(problems_rect, 0.0, theme::PANEL);
+            ui.painter().rect_filled(problems_rect, 0.0, theme::panel());
             ui.painter().line_segment(
                 [problems_rect.left_top(), problems_rect.right_top()],
-                Stroke::new(1.0, theme::DIVIDER),
+                Stroke::new(1.0, theme::divider()),
             );
             let mut prob_ui = ui.new_child(
                 egui::UiBuilder::new().max_rect(problems_rect.shrink2(egui::vec2(8.0, 4.0))),
@@ -1425,7 +1425,7 @@ impl Editor {
                     RichText::new(format!("Problems ({})", all_diags.len()))
                         .size(11.5)
                         .strong()
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if decor::crisp_icon_btn(ui, "x", false, "Close Problems") {
@@ -1439,13 +1439,13 @@ impl Editor {
                 .show(&mut prob_ui, |ui| {
                     for d in &all_diags {
                         let (glyph, color) = match d.severity {
-                            runtime::DiagSeverity::Error => ("✖", theme::ERROR),
-                            runtime::DiagSeverity::Warning => ("⚠", theme::WARN),
+                            runtime::DiagSeverity::Error => ("✖", theme::error()),
+                            runtime::DiagSeverity::Warning => ("⚠", theme::warn()),
                         };
                         let row_w = ui.available_width();
                         let (rr, resp) = ui.allocate_exact_size(egui::vec2(row_w, 20.0), egui::Sense::click());
                         if resp.hovered() {
-                            ui.painter().rect_filled(rr, 4.0, theme::HOVER_BG);
+                            ui.painter().rect_filled(rr, 4.0, theme::hover_bg());
                             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
                         ui.painter().text(
@@ -1460,14 +1460,14 @@ impl Editor {
                             egui::Align2::LEFT_CENTER,
                             format!("Ln {:>4}", d.line),
                             FontId::monospace(11.0),
-                            theme::TEXT_DIM,
+                            theme::text_dim(),
                         );
                         ui.painter().text(
                             egui::pos2(rr.min.x + 84.0, rr.center().y),
                             egui::Align2::LEFT_CENTER,
                             &d.message,
                             FontId::proportional(11.5),
-                            theme::TEXT,
+                            theme::text(),
                         );
                         if resp.clicked() {
                             goto = Some(d.line);
@@ -1480,10 +1480,10 @@ impl Editor {
 
         // Sleek bottom status footer (`Ln X, Col Y` · `Outline` · `Tabs: 4` · `N lines` · `Luau`)
         if footer_rect.height() >= 16.0 {
-            ui.painter().rect_filled(footer_rect, 0.0, theme::PANEL_DARK);
+            ui.painter().rect_filled(footer_rect, 0.0, theme::panel_dark());
             ui.painter().line_segment(
                 [egui::pos2(footer_rect.min.x, footer_rect.min.y), egui::pos2(footer_rect.max.x, footer_rect.min.y)],
-                Stroke::new(1.0, theme::DIVIDER),
+                Stroke::new(1.0, theme::divider()),
             );
             let mut footer_ui = ui.new_child(
                 egui::UiBuilder::new().max_rect(footer_rect.shrink2(egui::vec2(10.0, 0.0))),
@@ -1494,7 +1494,7 @@ impl Editor {
                         egui::Button::new(
                             RichText::new(format!("Ln {}, Col {}", buf.last_cursor.0, buf.last_cursor.1))
                                 .size(11.0)
-                                .color(theme::TEXT_DIM),
+                                .color(theme::text_dim()),
                         )
                         .fill(Color32::TRANSPARENT)
                         .stroke(Stroke::NONE)
@@ -1514,9 +1514,9 @@ impl Editor {
                         .find(|f| buf.last_cursor.0 >= f.start_line && buf.last_cursor.0 <= f.end_line)
                         .map(|f| f.name.as_str())
                         .unwrap_or("Outline");
-                    ui.label(RichText::new("·").size(11.0).color(theme::TEXT_DIM));
+                    ui.label(RichText::new("·").size(11.0).color(theme::text_dim()));
                     egui::ComboBox::from_id_salt(("script_outline", r))
-                        .selected_text(RichText::new(cur_fn).size(11.0).color(theme::TEXT_DIM))
+                        .selected_text(RichText::new(cur_fn).size(11.0).color(theme::text_dim()))
                         .width(120.0)
                         .show_ui(ui, |ui| {
                             for f in &buf.fn_spans {
@@ -1537,7 +1537,7 @@ impl Editor {
                             total_lines
                         ))
                         .size(11.0)
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                     );
                 });
             });

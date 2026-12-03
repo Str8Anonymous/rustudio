@@ -140,6 +140,10 @@ pub struct Harness {
     pub plugin_dirs: Vec<PathBuf>,
     pub no_plugins: bool,
     pub plugins_started: bool,
+    /// `--addon DIR` (repeatable), `--with-addons`, `--no-addons`: RusTudio addon discovery overrides.
+    pub addon_dirs: Vec<PathBuf>,
+    pub with_addons: bool,
+    pub no_addons: bool,
     /// `--device ID [--portrait]`: the Device Simulator shows that device
     /// (this run only).
     pub device: Option<(String, bool)>,
@@ -200,6 +204,9 @@ impl Harness {
             plugin_dirs: Vec::new(),
             no_plugins: true,
             plugins_started: false,
+            addon_dirs: Vec::new(),
+            with_addons: false,
+            no_addons: true,
             device: None,
         }
     }
@@ -405,6 +412,8 @@ pub struct RustudioApp {
     /// The window's egui context, for the ticks run between frames.
     egui_ctx: Option<egui::Context>,
     last_hidden_tick: Instant,
+    /// Last `rustudio_engine::theme::rev()` applied to `egui_ctx`.
+    applied_theme_rev: u64,
     pub dock: DockState<Tab>,
     pub ed: Editor,
     /// Keeps the dock, window and view settings (src/layout_store.rs).
@@ -605,6 +614,7 @@ impl RustudioApp {
         if crate::android_bridge::detect_mobile_browser() {
             rustudio_core::rustudio_settings::set_mobile_ui(true);
         }
+        crate::addons::init(rustudio_addons::DiscoveryConfig::web());
         let harness = Harness {
             run: RunHarness::default(),
             selftest: None,
@@ -620,6 +630,9 @@ impl RustudioApp {
             plugin_dirs: Vec::new(),
             no_plugins: true,
             plugins_started: false,
+            addon_dirs: Vec::new(),
+            with_addons: false,
+            no_addons: false,
             device: None,
         };
         Self::new(cc, None, harness, demo)
@@ -925,6 +938,7 @@ impl RustudioApp {
             plugins_ticked_between_frames: false,
             egui_ctx: None,
             last_hidden_tick: Instant::now(),
+            applied_theme_rev: theme::rev(),
             dock,
             ed,
             layout,
@@ -2362,7 +2376,7 @@ impl Editor {
             self.live_status_ui(ui);
             let sel = self.game.doc.selection.len();
             if let Some(s) = self.game.play_status() {
-                ui.label(RichText::new(format!("● {s}")).color(theme::ERROR).strong());
+                ui.label(RichText::new(format!("● {s}")).color(theme::error()).strong());
                 ui.separator();
             }
             let tool_label = if self.builtin_tools.use_roblox(rustudio_core::rustudio_settings::BuiltinTool::Draggers)
@@ -2372,7 +2386,7 @@ impl Editor {
             } else {
                 self.tool.label()
             };
-            ui.label(RichText::new(format!("{tool_label} tool")).color(theme::ACCENT));
+            ui.label(RichText::new(format!("{tool_label} tool")).color(theme::accent()));
             ui.separator();
             ui.label(format!("{sel} selected"));
             ui.separator();
@@ -2387,7 +2401,7 @@ impl Editor {
                 "Snap off".into()
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(format!("{:.0} fps", self.fps)).color(theme::TEXT_DIM));
+                ui.label(RichText::new(format!("{:.0} fps", self.fps)).color(theme::text_dim()));
             });
         });
     }
@@ -2545,7 +2559,7 @@ impl TabViewer for Viewer<'_> {
                 let draft = self.ed.live_script_has_draft(*r) == Some(true);
                 let title = self.ed.script_title(*r);
                 if draft {
-                    RichText::new(format!("● {title}")).color(theme::ACCENT).into()
+                    RichText::new(format!("● {title}")).color(theme::accent()).into()
                 } else {
                     title.into()
                 }
@@ -2553,7 +2567,7 @@ impl TabViewer for Viewer<'_> {
             // Studio's document tab: the place's name.
             Tab::Viewport => match self.ed.game.play_status() {
                 Some(s) => RichText::new(format!("{} — {s}", self.ed.game.doc.title))
-                    .color(theme::ACCENT)
+                    .color(theme::accent())
                     .into(),
                 None => self.ed.game.doc.title.clone().into(),
             },
@@ -2782,7 +2796,7 @@ impl RustudioApp {
                 w.track(&vctx);
                 let key = w.key.clone();
                 egui::CentralPanel::default()
-                    .frame(egui::Frame::new().fill(theme::BG))
+                    .frame(egui::Frame::new().fill(theme::bg()))
                     .show(ui, |ui| {
                         DockArea::new(&mut w.dock)
                             .id(egui::Id::new(("panel_window_dock", &key)))
@@ -3165,6 +3179,11 @@ impl RustudioApp {
         let _frame_scope = rustudio_core::bench::scope("frame");
         rustudio_core::sim_clock::advance();
         let ctx = ui.ctx().clone();
+        let cur_theme_rev = theme::rev();
+        if cur_theme_rev != self.applied_theme_rev {
+            theme::apply(&ctx);
+            self.applied_theme_rev = cur_theme_rev;
+        }
         self.watchdog.begin(ctx.input(|i| !i.viewport().minimized.unwrap_or(false)) && (self.ed.game.play.is_some() || self.ed.harness.run.screenshot.is_some()));
         let ed = &mut self.ed;
         // Files opened from Finder (double-click, Open With, the Dock icon).
@@ -3357,6 +3376,7 @@ impl RustudioApp {
         if ed.start_page_ui(ui) {
             ed.confirm_ui(&ctx);
             ed.debug_report_ui(&ctx);
+            ed.manage_addons_ui(&ctx);
             ed.account_window(&ctx);
             ed.cloud_windows(&ctx);
             ed.mcp_windows(&ctx);
@@ -3385,6 +3405,7 @@ impl RustudioApp {
             ed.debug_report_ui(&ctx);
             ed.plugins_ui(&ctx);
             ed.studio_settings_ui(&ctx);
+            ed.manage_addons_ui(&ctx);
             ed.user_screenshot_tick(&ctx);
             rustudio_engine::runtime::domains::assets_cloud::capture::frame_tick(&ctx, ed.game.viewport_rect);
             ed.confirm_ui(&ctx);
@@ -3405,7 +3426,7 @@ impl RustudioApp {
             egui::Panel::top("menu")
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::MENU_BAR)
+                        .fill(theme::menu_bar())
                         .inner_margin(egui::Margin::symmetric(6, 2)),
                 )
                 .show(ui, |ui| {
@@ -3418,7 +3439,7 @@ impl RustudioApp {
             egui::Panel::top("testbar")
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::PANEL)
+                        .fill(theme::panel())
                         .inner_margin(egui::Margin::symmetric(8, 4)),
                 )
                 .show(ui, |ui| {
@@ -3428,7 +3449,7 @@ impl RustudioApp {
             egui::Panel::top("toolbar")
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::PANEL)
+                        .fill(theme::panel())
                         .inner_margin(egui::Margin::symmetric(6, 4)),
                 )
                 .show(ui, |ui| {
@@ -3438,7 +3459,7 @@ impl RustudioApp {
             egui::Panel::bottom("status")
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::PANEL_DARK)
+                        .fill(theme::panel_dark())
                         .inner_margin(egui::Margin::symmetric(8, 3)),
                 )
                 .show(ui, |ui| ed.status_bar(ui));
@@ -3460,7 +3481,7 @@ impl RustudioApp {
         let windows: Vec<(String, String)> = self.panels.popped.iter().map(|w| (w.key.clone(), w.title())).collect();
         let mut dock_rect = egui::Rect::NOTHING;
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::bg()))
             .show(ui, |ui| {
                 dock_rect = ui.max_rect();
                 self.ed.ui.floating_tabs = self
@@ -3636,6 +3657,7 @@ impl RustudioApp {
         ed.debug_report_ui(&ctx);
         ed.plugins_ui(&ctx);
         ed.studio_settings_ui(&ctx);
+        ed.manage_addons_ui(&ctx);
         ed.user_screenshot_tick(&ctx);
         rustudio_engine::runtime::domains::assets_cloud::capture::frame_tick(&ctx, ed.game.viewport_rect);
         ed.confirm_ui(&ctx);
@@ -3737,7 +3759,7 @@ impl RustudioApp {
         ed.game_keys(ctx);
         self.watchdog.stage("scene synchronization", "fullscreen viewport");
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::bg()))
             .show(ui, |ui| {
                 let _p = rustudio_core::bench::scope("viewport");
                 ed.immersive_viewport_ui(ui);
@@ -3792,7 +3814,7 @@ impl RustudioApp {
             }
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG))
+            .frame(egui::Frame::new().fill(theme::bg()))
             .show(ui, |ui| {
                 let _p = rustudio_core::bench::scope("viewport");
                 ed.viewport_ui(ui);

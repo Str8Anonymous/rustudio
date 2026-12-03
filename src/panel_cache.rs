@@ -23,6 +23,7 @@ struct Panel {
     geometry: Geometry,
     fonts: Fonts,
     style: Arc<Style>,
+    visual_rev: u64,
     content: Rect,
     paint: UiSnapshot,
     rows: usize,
@@ -120,8 +121,10 @@ impl Editor {
             focus.is_some_and(|id| egui::text_edit::TextEditState::load(&ctx, id).is_some());
         if !editing_text && self.panel_inactive(&ctx, area, tab) {
             let fonts = Fonts::current(&ctx);
+            let visual_rev = rustudio_engine::theme::rev();
             if let Some(panel) = saved.as_mut() {
                 if panel.geometry == geometry
+                    && panel.visual_rev == visual_rev
                     && panel.fonts.reusable(&fonts)
                     && (Arc::ptr_eq(&panel.style, ui.style()) || panel.style == *ui.style())
                     && self.panel_unchanged(&mut panel.state)
@@ -143,6 +146,7 @@ impl Editor {
                     geometry,
                     fonts: Fonts::current(&ctx),
                     style,
+                    visual_rev,
                     content: ui.min_rect(),
                     paint,
                     rows: *self.panel_rows(tab),

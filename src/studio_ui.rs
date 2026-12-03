@@ -118,6 +118,8 @@ pub struct UiState {
     pub studio_settings: crate::studio_settings::Dialog,
     /// File > Customize Shortcuts (src/shortcuts.rs).
     pub shortcuts: crate::shortcuts::ShortcutBindings,
+    /// File > Manage Addons… (src/addons/ui.rs).
+    pub manage_addons: crate::addons::ui::ManageAddonsDialog,
     pub insert_popup: Option<InsertPopup>,
     pub recent: Vec<PathBuf>,
 }
@@ -145,6 +147,7 @@ impl Default for UiState {
             debug_report: Default::default(),
             studio_settings: Default::default(),
             shortcuts: Default::default(),
+            manage_addons: Default::default(),
             insert_popup: None,
             recent: load_recent(),
         }
@@ -232,6 +235,7 @@ pub const FILE: &[M] = &[
     I("Studio Settings", "Alt+S", "studio_settings"),
     I("Beta Features", "", "beta_features"),
     I("Customize Shortcuts", "", "customize_shortcuts"),
+    I("Manage Addons…", "", "manage_addons"),
     S,
     I("Open Auto Saves", "", "auto_saves"),
     S,

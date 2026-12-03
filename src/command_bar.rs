@@ -298,7 +298,7 @@ impl CommandBarPlugin {
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Command History").strong().size(12.5).color(theme::TEXT));
+                            ui.label(RichText::new("Command History").strong().size(12.5).color(theme::text()));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if !self.history.is_empty() && ui.small_button("Clear").clicked() {
                                     self.history.clear();
@@ -322,7 +322,7 @@ impl CommandBarPlugin {
                             ui.label(
                                 RichText::new("No commands run yet.")
                                     .small()
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                             );
                             ui.add_space(4.0);
                             return;
@@ -348,7 +348,7 @@ impl CommandBarPlugin {
                                             egui::Align2::LEFT_CENTER,
                                             preview,
                                             FontId::monospace(12.0),
-                                            theme::TEXT,
+                                            theme::text(),
                                         );
                                         if resp.clicked() {
                                             pick = Some((cmd.clone(), false));
@@ -423,7 +423,7 @@ impl CommandBarPlugin {
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Saved Commands").strong().size(12.5).color(theme::TEXT));
+                            ui.label(RichText::new("Saved Commands").strong().size(12.5).color(theme::text()));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let label = if current_saved { "Remove Current" } else { "+ Save Current" };
                                 if ui.add_enabled(current_non_empty, egui::Button::new(label).small()).clicked() {
@@ -439,7 +439,7 @@ impl CommandBarPlugin {
                             ui.label(
                                 RichText::new("No saved commands yet. Type a command and click + Save Current.")
                                     .small()
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                             );
                             ui.add_space(4.0);
                             return;
@@ -461,7 +461,7 @@ impl CommandBarPlugin {
                                             egui::Align2::LEFT_CENTER,
                                             preview,
                                             FontId::monospace(12.0),
-                                            theme::TEXT,
+                                            theme::text(),
                                         );
                                         if resp.clicked() {
                                             pick = Some((cmd.clone(), false));
@@ -490,7 +490,7 @@ impl CommandBarPlugin {
                                             ui.painter(),
                                             dr.shrink(5.0),
                                             "trash",
-                                            if dresp.hovered() { theme::ERROR } else { ICON_DIM },
+                                            if dresp.hovered() { theme::error() } else { ICON_DIM },
                                         );
                                         if dresp.on_hover_text("Delete saved command").clicked() {
                                             delete_idx = Some(idx);
@@ -692,7 +692,7 @@ impl NativePlugin for CommandBarPlugin {
 
                 // Draw Studio's input well (`rgb(32, 34, 39)`).
                 let stroke = if is_focused {
-                    Stroke::new(1.0, theme::ACCENT)
+                    Stroke::new(1.0, theme::accent())
                 } else {
                     Stroke::NONE
                 };
@@ -761,13 +761,13 @@ impl NativePlugin for CommandBarPlugin {
                 // Optional Play-mode DataModel badge (`Server` / `Client`).
                 if let Some(side) = host_ctx.play_side {
                     let badge = Rect::from_min_size(egui::pos2(x, btn_y + 2.0), Vec2::new(48.0, btn_h - 4.0));
-                    ui.painter().rect_filled(badge, CornerRadius::same(3), theme::ACCENT.gamma_multiply(0.25));
+                    ui.painter().rect_filled(badge, CornerRadius::same(3), theme::accent().gamma_multiply(0.25));
                     ui.painter().text(
                         badge.center(),
                         egui::Align2::CENTER_CENTER,
                         side,
                         FontId::proportional(11.0),
-                        theme::ACCENT,
+                        theme::accent(),
                     );
                     x += 52.0;
                 }

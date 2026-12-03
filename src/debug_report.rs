@@ -520,7 +520,7 @@ impl DebugReportDialog {
                     "Opt-in browser debug logging. Off by default; stays active on this browser until you turn it off. Secrets like .ROBLOSECURITY are automatically redacted.",
                 )
                 .size(12.0)
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
             );
             ui.add_space(8.0);
 
@@ -569,7 +569,7 @@ impl DebugReportDialog {
                         self.set_feedback(format!("Copied session ID: {sid_display}"));
                     }
                 } else {
-                    ui.label(RichText::new("(turn on Debug Logging to start)").color(theme::TEXT_DIM));
+                    ui.label(RichText::new("(turn on Debug Logging to start)").color(theme::text_dim()));
                 }
             });
 
@@ -645,7 +645,7 @@ impl DebugReportDialog {
                     "Nothing is uploaded automatically. Clicking Send Report uploads the scrubbed diagnostic snapshot below and gives you a short Report ID to share.",
                 )
                 .size(12.0)
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
             );
             ui.add_space(6.0);
 
@@ -666,7 +666,7 @@ impl DebugReportDialog {
                         RichText::new(format!("GPU: {}", meta.gpu))
                             .size(11.5)
                             .monospace()
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     );
                 });
 
@@ -730,7 +730,7 @@ impl DebugReportDialog {
                 let send_btn = egui::Button::new(
                     RichText::new(if sending { "Sending…" } else { "Send Report" }).strong().color(Color32::WHITE),
                 )
-                .fill(theme::ACCENT);
+                .fill(theme::accent());
                 if ui.add_enabled(!sending, send_btn).clicked() {
                     let crash_opt = self.include_crash.then_some(self.latest_crash.as_ref()).flatten();
                     let report_id = core_log::generate_report_id(&self.tag);

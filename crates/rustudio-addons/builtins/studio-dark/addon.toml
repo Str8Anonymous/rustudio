@@ -1,0 +1,11 @@
+schema = 1
+id = "rustudio.studio-dark"
+name = "Studio Dark"
+version = "1.0.0"
+author = "RusTudio"
+description = "Default dark editor palette matching Roblox Studio Dark."
+min_rustudio = "0.8.0"
+platforms = ["desktop", "web"]
+
+[contributes]
+ui_themes = ["themes/studio-dark.toml"]

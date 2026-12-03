@@ -1,0 +1,11 @@
+[package]
+name = "rustudio-addons"
+description = "Manifest schema, declarative UI themes, built-in theme addons and discovery registry for rustudio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustudio-core = { path = "../rustudio-core" }
+serde = { version = "1", features = ["derive"] }
+toml = "0.9"

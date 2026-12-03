@@ -1668,12 +1668,12 @@ impl Editor {
         let server=live.drafts.source(id).unwrap_or("").to_string();
         let mut action=0;
         egui::Frame::NONE
-            .fill(theme::PANEL_DARK)
-            .stroke(egui::Stroke::new(1.0, if conflict { theme::WARN } else { theme::DIVIDER }))
+            .fill(theme::panel_dark())
+            .stroke(egui::Stroke::new(1.0, if conflict { theme::warn() } else { theme::divider() }))
             .inner_margin(egui::Margin::symmetric(10, 5))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let dot_col = if conflict { theme::WARN } else { theme::ACCENT };
+                    let dot_col = if conflict { theme::warn() } else { theme::accent() };
                     ui.label(egui::RichText::new("●").size(10.0).color(dot_col));
                     ui.label(
                         egui::RichText::new(if conflict {
@@ -1684,13 +1684,13 @@ impl Editor {
                             "Uncommitted draft"
                         })
                         .size(12.0)
-                        .color(if conflict { theme::WARN } else { theme::TEXT }),
+                        .color(if conflict { theme::warn() } else { theme::text() }),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled(
                                 !committing,
-                                egui::Button::new(egui::RichText::new("Discard").size(11.5).color(theme::TEXT_DIM)),
+                                egui::Button::new(egui::RichText::new("Discard").size(11.5).color(theme::text_dim())),
                             )
                             .on_hover_text("Revert to the server version")
                             .clicked()
@@ -1703,7 +1703,7 @@ impl Editor {
                                 .add_enabled(
                                     !committing,
                                     egui::Button::new(egui::RichText::new(label).size(11.5).color(egui::Color32::WHITE))
-                                        .fill(theme::ACCENT),
+                                        .fill(theme::accent()),
                                 )
                                 .clicked()
                             {
@@ -3808,7 +3808,7 @@ impl Editor {
                 ui.label(
                     RichText::new("Team Create is on for this experience. Reopen the live session to merge current changes.")
                         .small()
-                        .color(theme::WARN),
+                        .color(theme::warn()),
                 );
             }
             ui.horizontal(|ui| {
@@ -4009,7 +4009,7 @@ impl Editor {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(format!("{}: only places cached on this computer open.", self.game.account.status_short()))
-                        .color(theme::WARN),
+                        .color(theme::warn()),
                 );
                 if ui.small_button("Roblox account…").clicked() {
                     todo.push(PickerDo::Account);
@@ -4034,10 +4034,10 @@ impl Editor {
                 ),
                 PickerTab::Groups => match c.groups.clone() {
                     None => {
-                        ui.label(RichText::new("Press Refresh to list your groups.").color(theme::TEXT_DIM));
+                        ui.label(RichText::new("Press Refresh to list your groups.").color(theme::text_dim()));
                     }
                     Some(Err(e)) => {
-                        ui.label(RichText::new(e).color(theme::WARN));
+                        ui.label(RichText::new(e).color(theme::warn()));
                     }
                     Some(Ok(groups)) if groups.is_empty() => {
                         let msg = if c.busy() {
@@ -4045,7 +4045,7 @@ impl Editor {
                         } else {
                             "This account isn't in any group."
                         };
-                        ui.label(RichText::new(msg).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(msg).color(theme::text_dim()));
                     }
                     Some(Ok(groups)) => {
                         let sel = c.group_sel.and_then(|g| groups.iter().find(|x| x.id == g)).cloned();
@@ -4074,7 +4074,7 @@ impl Editor {
                                         "Your role in {} is {}: it can't edit the group's experiences. A group owner can give the role the 'Edit group experiences' permission.",
                                         g.name, g.role
                                     ))
-                                    .color(theme::WARN),
+                                    .color(theme::warn()),
                                 );
                             }
                             if c.lists.contains_key(&src) {
@@ -4094,7 +4094,7 @@ impl Editor {
                 let cached = c.cache.cached_versions(p);
                 if !cached.is_empty() {
                     let list: Vec<String> = cached.iter().map(|v| v.to_string()).collect();
-                    ui.label(RichText::new(format!("(cached here: {})", list.join(", "))).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(format!("(cached here: {})", list.join(", "))).small().color(theme::text_dim()));
                 }
             });
             match c.versions.get(&p) {
@@ -4120,7 +4120,7 @@ impl Editor {
                     });
                 }
                 Some(Err(e)) => {
-                    ui.label(RichText::new(e).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(e).small().color(theme::text_dim()));
                 }
                 None => {}
             }
@@ -4154,7 +4154,7 @@ impl Editor {
             }
         });
         if let Some(e) = c.url_error.as_ref().or(c.open_error.as_ref()) {
-            ui.label(RichText::new(e).color(theme::WARN));
+            ui.label(RichText::new(e).color(theme::warn()));
         }
     }
 }
@@ -4181,7 +4181,7 @@ fn icon(ui: &mut egui::Ui, c: &CloudUi, universe: u64) {
         }
         None => {
             let (r, _) = ui.allocate_exact_size(egui::vec2(ICON, ICON), egui::Sense::hover());
-            ui.painter().rect_filled(r, 2.0, theme::PANEL_ALT);
+            ui.painter().rect_filled(r, 2.0, theme::panel_alt());
         }
     }
 }
@@ -4195,18 +4195,18 @@ fn experience_list(ui: &mut egui::Ui, c: &CloudUi, src: ExperienceSource, empty:
     let more = paged.is_some_and(|p| p.more);
     let exps = match paged.and_then(|p| p.list.as_ref()) {
         None => {
-            ui.label(RichText::new("Press Refresh to list them.").color(theme::TEXT_DIM));
+            ui.label(RichText::new("Press Refresh to list them.").color(theme::text_dim()));
             return;
         }
         Some(Err(e)) => {
-            ui.label(RichText::new(e).color(theme::WARN));
+            ui.label(RichText::new(e).color(theme::warn()));
             return;
         }
         Some(Ok(v)) => v,
     };
     if exps.is_empty() {
         let msg = if c.busy() { "Loading…" } else { empty };
-        ui.label(RichText::new(msg).color(theme::TEXT_DIM));
+        ui.label(RichText::new(msg).color(theme::text_dim()));
         return;
     }
     let h_id = ui.id().with("exp_row_h");
@@ -4239,7 +4239,7 @@ fn experience_list(ui: &mut egui::Ui, c: &CloudUi, src: ExperienceSource, empty:
                         if e.team_create == Some(true) { "  ·  Team Create" } else { "" }
                     ))
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -4257,7 +4257,7 @@ fn experience_list(ui: &mut egui::Ui, c: &CloudUi, src: ExperienceSource, empty:
         if c.expanded.contains(&e.id) {
             ui.indent(("places", e.id), |ui| match c.places.get(&e.id) {
                 Some(Ok(ps)) if ps.is_empty() => {
-                    ui.label(RichText::new("Loading places…").small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new("Loading places…").small().color(theme::text_dim()));
                 }
                 Some(Ok(ps)) => {
                     for p in ps {
@@ -4278,7 +4278,7 @@ fn experience_list(ui: &mut egui::Ui, c: &CloudUi, src: ExperienceSource, empty:
                     }
                 }
                 Some(Err(err)) => {
-                    ui.label(RichText::new(err).small().color(theme::WARN));
+                    ui.label(RichText::new(err).small().color(theme::warn()));
                 }
                 None => {}
             });
@@ -4293,7 +4293,7 @@ fn experience_list(ui: &mut egui::Ui, c: &CloudUi, src: ExperienceSource, empty:
 
     if more {
         let probe = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), row_h));
-        ui.label(RichText::new("Loading more…").small().color(theme::TEXT_DIM));
+        ui.label(RichText::new("Loading more…").small().color(theme::text_dim()));
         if ui.is_rect_visible(probe) {
             todo.push(PickerDo::More(src));
         }
@@ -4311,7 +4311,7 @@ fn recent_list(ui: &mut egui::Ui, c: &CloudUi, todo: &mut Vec<PickerDo>) {
     if recent.is_empty() {
         ui.label(
             RichText::new("No places opened from Roblox yet. Open one from another tab, or by ID or URL below.")
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         return;
     }
@@ -4342,7 +4342,7 @@ fn recent_list(ui: &mut egui::Ui, c: &CloudUi, todo: &mut Vec<PickerDo>) {
                         }
                     ))
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
                 );
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

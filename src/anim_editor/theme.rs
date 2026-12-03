@@ -168,10 +168,10 @@ impl AceTheme {
     pub fn dark() -> Self {
         use rustudio_engine::theme as ui;
 
-        let accent = ui::SELECT; // Studio Select blue (25, 153, 255)
-        let border = ui::DIVIDER; // #353741
-        let dimmed = ui::TEXT_DIM; // #7d7f84
-        let main_text = ui::TEXT; // #dedfe2
+        let accent = ui::select(); // Studio Select blue (25, 153, 255)
+        let border = ui::divider(); // #353741
+        let dimmed = ui::text_dim(); // #7d7f84
+        let main_text = ui::text(); // #dedfe2
         let bright_text = Color32::WHITE;
         let gray_light = Color32::from_rgb(184, 184, 184);
         let kf_easing_border = Color32::from_rgb(56, 56, 56);
@@ -180,7 +180,7 @@ impl AceTheme {
         Self {
             is_dark: true,
 
-            background: ui::PANEL, // #191a1f (25, 26, 31)
+            background: ui::panel(), // #191a1f (25, 26, 31)
             border,
             text: main_text,
             dimmed_text: dimmed,
@@ -191,14 +191,14 @@ impl AceTheme {
             selection_box_border: accent,
 
             track_shaded_bg: Color32::from_rgb(30, 31, 37), // matches egui faint_bg_color
-            track_title_bg: ui::PANEL_DARK,                 // #202227 (32, 34, 39)
+            track_title_bg: ui::panel_dark(),                 // #202227 (32, 34, 39)
             track_primary_bg: Color32::from_rgb(20, 21, 26),
-            track_selected_bg: ui::SELECT_BG,               // (38, 62, 120)
+            track_selected_bg: ui::select_bg(),               // (38, 62, 120)
             track_text: main_text,
             track_selected_text: Color32::WHITE,
 
-            timeline_bg: ui::PANEL_DARK, // #202227 (32, 34, 39)
-            timeline_bar: ui::PANEL,     // #191a1f (25, 26, 31)
+            timeline_bg: ui::panel_dark(), // #202227 (32, 34, 39)
+            timeline_bar: ui::panel(),     // #191a1f (25, 26, 31)
             timeline_line: dimmed,
             timeline_text: dimmed,
             timeline_dimmed: Color32::from_rgb(92, 94, 102),
@@ -209,9 +209,9 @@ impl AceTheme {
             scale_controls_main: accent,
             scale_controls_text: Color32::WHITE,
 
-            scrollbar_bg: ui::PANEL,
-            scrollbar_control: ui::PANEL_ALT, // #2c2d33 (44, 45, 51)
-            scrollbar_hover: ui::ACTIVE_TAB,  // #33343a (51, 52, 58)
+            scrollbar_bg: ui::panel(),
+            scrollbar_control: ui::panel_alt(), // #2c2d33 (44, 45, 51)
+            scrollbar_hover: ui::active_tab(),  // #33343a (51, 52, 58)
             scrollbar_pressed: Color32::from_rgb(62, 64, 74),
             scrollbar_arrow: main_text,
 

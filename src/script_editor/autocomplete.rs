@@ -2392,7 +2392,7 @@ pub fn show_popup(
         .show(ctx, |ui| {
             let frame = egui::Frame::NONE
                 .fill(colors.menu_bg)
-                .stroke(Stroke::new(1.0, theme::DIVIDER))
+                .stroke(Stroke::new(1.0, theme::divider()))
                 .corner_radius(4.0)
                 .inner_margin(egui::Margin::symmetric(3, 3))
                 .shadow(egui::Shadow {

@@ -26,9 +26,9 @@ pub(crate) fn menu_item_at(ui: &mut egui::Ui, label: &str, shortcut: &str, enabl
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 22.0), sense);
     let p = ui.painter();
     if enabled && resp.hovered() {
-        p.rect_filled(r, 2.0, theme::HOVER_BG);
+        p.rect_filled(r, 2.0, theme::hover_bg());
     }
-    let c = if enabled { theme::TEXT } else { theme::TEXT_DIM };
+    let c = if enabled { theme::text() } else { theme::text_dim() };
     if checked == Some(true) {
         let cr = Rect::from_center_size(egui::pos2(r.min.x + 11.0, r.center().y), Vec2::splat(14.0));
         rustudio_engine::ti::paint(p, cr, "check", c);
@@ -49,7 +49,7 @@ fn menu_metrics(
     shortcuts: &mut crate::shortcuts::ShortcutBindings,
 ) -> (f32, f32) {
     let font = egui::FontId::proportional(13.0);
-    let width = |t: &str| ui.fonts_mut(|f| f.layout_no_wrap(t.to_string(), font.clone(), theme::TEXT).size().x);
+    let width = |t: &str| ui.fonts_mut(|f| f.layout_no_wrap(t.to_string(), font.clone(), theme::text()).size().x);
     let (mut label, mut sc) = (0.0f32, 0.0f32);
     for m in items {
         match m {
@@ -189,6 +189,8 @@ impl Editor {
             "debug_logging" => (true, Some(crate::debug_report::is_debug_logging_enabled())),
             "logs_folder" => (!cfg!(target_arch = "wasm32"), None),
             "customize_shortcuts" => (true, Some(self.plugin_bar.shortcuts.open)),
+            "manage_addons" => (true, Some(self.ui.manage_addons.open)),
+            a if a.starts_with("ui_theme:") => (true, None),
             a if a.starts_with("studio_settings:") || a.starts_with("studio_settings_fill:") || a.starts_with("ribbon_tab:") => (true, None),
             "undo" => (self.game.doc.can_undo().is_some(), None),
             "redo" => (self.game.doc.can_redo().is_some(), None),
@@ -555,6 +557,13 @@ impl Editor {
             }
             "studio_settings" => self.ui.studio_settings.open = true,
             "customize_shortcuts" => self.plugin_bar.shortcuts.open = true,
+            "manage_addons" => self.ui.manage_addons.open = !self.ui.manage_addons.open,
+            a if a.starts_with("ui_theme:") => {
+                let id = &a["ui_theme:".len()..];
+                if crate::addons::select_ui_theme(id) {
+                    ctx.request_repaint();
+                }
+            }
             // Harness: open on a page ("studio_settings:Physics"), or filling
             // the window like the Vinegar captures ("studio_settings_fill:…").
             a if a.starts_with("studio_settings:") => self.ui.studio_settings.open_at(&a["studio_settings:".len()..], false),
@@ -1068,7 +1077,7 @@ impl Editor {
                 };
                 #[cfg(target_arch = "wasm32")]
                 let cloud = String::new();
-                let r = ui.label(RichText::new(format!("{}{dirty}{cloud} - rustudio", self.game.doc.title)).color(theme::TEXT_DIM));
+                let r = ui.label(RichText::new(format!("{}{dirty}{cloud} - rustudio", self.game.doc.title)).color(theme::text_dim()));
                 #[cfg(not(target_arch = "wasm32"))]
                 if let Some((_, s)) = self.cloud.status.as_ref().filter(|_| self.game.doc.cloud.is_some()) {
                     r.on_hover_text(s.describe());
@@ -1162,8 +1171,16 @@ impl Editor {
         if std::mem::take(&mut self.ui.studio_settings.open_debug_report_requested) {
             self.ui.debug_report.open_dialog(false);
         }
+        if std::mem::take(&mut self.ui.studio_settings.open_manage_addons_requested) {
+            self.ui.manage_addons.open = true;
+        }
         crate::studio_settings::tick();
         rustudio_core::rustudio_settings::tick();
+    }
+
+    /// File > Manage Addons… modal (src/addons/ui.rs).
+    pub fn manage_addons_ui(&mut self, ctx: &egui::Context) {
+        self.ui.manage_addons.show(ctx);
     }
 
     /// Help > Send Debug Report… modal and Desktop unseen-crash notice banner.

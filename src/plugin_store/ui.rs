@@ -206,7 +206,7 @@ pub fn show_with_suite(
                             ui.spinner();
                         }
                         Some(Err(e)) => {
-                            ui.label(RichText::new("⚠").color(theme::WARN)).on_hover_text(e);
+                            ui.label(RichText::new("⚠").color(theme::warn())).on_hover_text(e);
                         }
                         _ => {}
                     }
@@ -243,14 +243,14 @@ pub fn show_with_suite(
                             ui.label(
                                 RichText::new("Signed out: installed plugins and updates need you to sign in (File > Account).")
                                     .small()
-                                    .color(theme::WARN),
+                                    .color(theme::warn()),
                             );
                         }
                         if !m.loading_on() {
                             ui.label(
                                 RichText::new("Plugin loading is turned off for this run.")
                                     .small()
-                                    .color(theme::WARN),
+                                    .color(theme::warn()),
                             );
                         }
                         let installed: Vec<&PluginSource> =
@@ -265,7 +265,7 @@ pub fn show_with_suite(
                             ui.add_space(24.0);
                             ui.vertical_centered(|ui| {
                                 ui.label(
-                                    RichText::new("You don't have any plugins installed.").color(theme::TEXT_DIM),
+                                    RichText::new("You don't have any plugins installed.").color(theme::text_dim()),
                                 );
                             });
                         }
@@ -283,7 +283,7 @@ pub fn show_with_suite(
                                 ui.label(
                                     RichText::new(m.store.plugins_dir.display().to_string())
                                         .small()
-                                        .color(theme::TEXT_DIM),
+                                        .color(theme::text_dim()),
                                 );
                             }
                             ui.add_space(4.0);
@@ -305,7 +305,7 @@ pub fn show_with_suite(
 fn tab_button(ui: &mut egui::Ui, active: &mut ManageTab, target: ManageTab, label: String) {
     let selected = *active == target;
     let fill = if selected { Color32::from_rgb(56, 60, 72) } else { Color32::TRANSPARENT };
-    let text_color = if selected { Color32::WHITE } else { theme::TEXT_DIM };
+    let text_color = if selected { Color32::WHITE } else { theme::text_dim() };
     let btn = egui::Button::new(RichText::new(label).size(14.0).strong().color(text_color))
         .fill(fill)
         .corner_radius(4.0)
@@ -341,7 +341,7 @@ fn suite_section(
         ui.label(
             RichText::new(format!("Suite folder: {}", dir.display()))
                 .small()
-                .color(theme::TEXT_DIM),
+                .color(theme::text_dim()),
         );
         ui.add_space(4.0);
     }
@@ -349,7 +349,7 @@ fn suite_section(
     if luau.is_empty() && rust.is_empty() {
         ui.add_space(16.0);
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new("No matching built-in plugins.").color(theme::TEXT_DIM));
+            ui.label(RichText::new("No matching built-in plugins.").color(theme::text_dim()));
         });
         return;
     }
@@ -362,7 +362,7 @@ fn suite_section(
             continue;
         }
         ui.add_space(4.0);
-        ui.label(RichText::new(heading).small().strong().color(theme::TEXT_DIM));
+        ui.label(RichText::new(heading).small().strong().color(theme::text_dim()));
         ui.add_space(2.0);
         for (idx, item) in items.iter().enumerate() {
             suite_row(ui, item, idx % 2 == 1, actions);
@@ -384,16 +384,16 @@ fn suite_row(ui: &mut egui::Ui, item: &SuiteItem, alt: bool, actions: &mut Vec<S
             ui.allocate_ui_with_layout(Vec2::new(text_w, 18.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.set_max_width(text_w);
                 let name_color = if item.enabled && !item.overridden_by_roblox {
-                    theme::TEXT
+                    theme::text()
                 } else {
-                    theme::TEXT_DIM
+                    theme::text_dim()
                 };
                 let name_resp = ui.label(RichText::new(&item.name).size(13.0).strong().color(name_color));
                 if !item.description.is_empty() {
                     name_resp.on_hover_text(&item.description);
                     ui.add(
                         egui::Label::new(
-                            RichText::new(&item.description).small().color(theme::TEXT_DIM),
+                            RichText::new(&item.description).small().color(theme::text_dim()),
                         )
                         .truncate(),
                     )
@@ -428,11 +428,11 @@ fn suite_row(ui: &mut egui::Ui, item: &SuiteItem, alt: bool, actions: &mut Vec<S
             ui.label(
                 RichText::new("Using Roblox's built-in plugin (change in Studio Settings > rustudio)")
                     .small()
-                    .color(theme::WARN),
+                    .color(theme::warn()),
             );
         }
         for e in &item.errors {
-            ui.label(RichText::new(e).small().color(theme::ERROR));
+            ui.label(RichText::new(e).small().color(theme::error()));
         }
     });
 }
@@ -481,7 +481,7 @@ fn card(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClient>, 
             }
             None => {
                 ui.painter().rect_filled(r, 2.0, Color32::from_rgb(60, 62, 70));
-                rustudio_engine::ti::paint(ui.painter(), r.shrink(14.0), if p.kind == PluginKind::Local { "file" } else { "plug" }, theme::TEXT_DIM);
+                rustudio_engine::ti::paint(ui.painter(), r.shrink(14.0), if p.kind == PluginKind::Local { "file" } else { "plug" }, theme::text_dim());
             }
         }
         ui.add_space(14.0);
@@ -495,7 +495,7 @@ fn card(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClient>, 
                     ui.label(RichText::new(c).small().color(LINK));
                 }
                 (None, PluginKind::Local) => {
-                    ui.label(RichText::new(p.id.trim_start_matches("user_")).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(p.id.trim_start_matches("user_")).small().color(theme::text_dim()));
                 }
                 _ => {}
             }
@@ -518,14 +518,14 @@ fn card(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClient>, 
                 });
             }
             if p.moderated {
-                ui.label(RichText::new("This plugin was moderated.").small().color(theme::ERROR));
+                ui.label(RichText::new("This plugin was moderated.").small().color(theme::error()));
             }
             if !p.present && p.kind == PluginKind::Installed {
                 let t = if m.busy.contains(&p.id) { "Downloading…" } else { "Not downloaded yet (turn it on to download)" };
-                ui.label(RichText::new(t).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(t).small().color(theme::text_dim()));
             }
             if let Some(e) = m.errors.get(&p.id) {
-                ui.label(RichText::new(e).small().color(theme::ERROR));
+                ui.label(RichText::new(e).small().color(theme::error()));
             }
         });
         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -593,11 +593,11 @@ fn perm_summary(ui: &mut egui::Ui, m: &mut PluginManager, p: &PluginSource) {
             ui.label(RichText::new("HTTP Requests").small());
             ui.label(rustudio_engine::ti::text("check", 12.0));
             ui.label(RichText::new(ok.to_string()).small());
-            ui.label(RichText::new("|").small().color(theme::TEXT_DIM));
+            ui.label(RichText::new("|").small().color(theme::text_dim()));
         }
         if let Some(si) = perms.script_injection {
             ui.label(RichText::new(if si { "Script Injection Allowed" } else { "Script Injection Denied" }).small());
-            ui.label(RichText::new("|").small().color(theme::TEXT_DIM));
+            ui.label(RichText::new("|").small().color(theme::text_dim()));
         }
         if ui.small_button(rustudio_engine::ti::text("pencil", 12.0)).on_hover_text("Edit permissions").clicked() {
             m.ui.perms_page = Some(p.id.clone());
@@ -623,7 +623,7 @@ fn perms_page(ui: &mut egui::Ui, m: &mut PluginManager, id: &str) {
         ui.label("HTTP Requests");
         ui.vertical(|ui| {
             if perms.http.is_empty() {
-                ui.label(RichText::new("None requested").small().color(theme::TEXT_DIM));
+                ui.label(RichText::new("None requested").small().color(theme::text_dim()));
             }
             for (d, allowed) in &perms.http {
                 let mut on = *allowed;
@@ -635,7 +635,7 @@ fn perms_page(ui: &mut egui::Ui, m: &mut PluginManager, id: &str) {
             ui.label(
                 RichText::new("By allowing HTTP requests, 3rd party developers are able to gather information on your machine. These might be harmless (such as crash logs) or malicious (such as gathering information on your game's scripts). Disabling HTTP requests might result in a non-working plugin.")
                     .small()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         });
         ui.end_row();
@@ -679,7 +679,7 @@ fn find_page(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClie
     let hits = match &m.search {
         Some((_, Ok(page))) => page.hits.clone(),
         Some((_, Err(e))) => {
-            ui.label(RichText::new(e).color(theme::ERROR));
+            ui.label(RichText::new(e).color(theme::error()));
             Vec::new()
         }
         None => Vec::new(),
@@ -691,12 +691,12 @@ fn find_page(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClie
                     ui.label(RichText::new(&h.name).strong());
                     let votes = h.up_percent.map(|p| format!("  ·  {p}% liked")).unwrap_or_default();
                     let unverified = if !h.verified { "  ·  Unverified creator" } else { "" };
-                    ui.label(RichText::new(format!("By {}{}{}", h.creator_name, unverified, votes)).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(format!("By {}{}{}", h.creator_name, unverified, votes)).small().color(theme::text_dim()));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let id = super::cloud_id(h.id);
                     if installed.contains(&h.id) {
-                        ui.label(RichText::new("Installed").small().color(theme::TEXT_DIM));
+                        ui.label(RichText::new("Installed").small().color(theme::text_dim()));
                     } else if m.busy.contains(&id) {
                         ui.spinner();
                     } else if h.is_free {
@@ -707,7 +707,7 @@ fn find_page(ui: &mut egui::Ui, m: &mut PluginManager, client: Option<SharedClie
                         ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://create.roblox.com/store/asset/{}", h.id)));
                     }
                     if let Some(e) = m.errors.get(&id) {
-                        ui.label(RichText::new(e).small().color(theme::ERROR));
+                        ui.label(RichText::new(e).small().color(theme::error()));
                     }
                 });
             });
@@ -727,7 +727,7 @@ fn details_window(ctx: &egui::Context, m: &mut PluginManager) {
     egui::Window::new(format!("{} - Details", p.name)).open(&mut open).default_width(380.0).collapsible(false).show(ctx, |ui| {
         egui::Grid::new("plugin-details").num_columns(2).show(ui, |ui| {
             let mut row = |k: &str, v: String| {
-                ui.label(RichText::new(k).color(theme::TEXT_DIM));
+                ui.label(RichText::new(k).color(theme::text_dim()));
                 ui.label(v);
                 ui.end_row();
             };
@@ -763,7 +763,7 @@ fn remove_confirm(ctx: &egui::Context, m: &mut PluginManager) {
     let name = m.store.get(&super::cloud_id(a)).map(|p| p.name).unwrap_or_else(|| a.to_string());
     egui::Window::new("Uninstall Plugin").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         ui.label(format!("Uninstall {name}?"));
-        ui.label(RichText::new("Your Roblox account keeps it; install it again from Find Plugins.").small().color(theme::TEXT_DIM));
+        ui.label(RichText::new("Your Roblox account keeps it; install it again from Find Plugins.").small().color(theme::text_dim()));
         ui.horizontal(|ui| {
             if ui.button("Uninstall").clicked() {
                 m.remove(a);
@@ -786,13 +786,13 @@ fn import_window(ctx: &egui::Context, m: &mut PluginManager) {
         ui.separator();
         let found = super::import::detect();
         if found.is_empty() {
-            ui.label(RichText::new("No Studio install found.").color(theme::TEXT_DIM));
+            ui.label(RichText::new("No Studio install found.").color(theme::text_dim()));
         }
         for s in &found {
             let plan = super::import::plan(s, m.store.user_id);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.label).strong());
-                ui.label(RichText::new(format!("{} item(s)", plan.len())).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(format!("{} item(s)", plan.len())).small().color(theme::text_dim()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add_enabled(!plan.is_empty(), egui::Button::new("Import")).clicked() {
                         let rep = super::import::run(&mut m.store, &plan);
@@ -827,7 +827,7 @@ fn prompts(ctx: &egui::Context) {
     };
     egui::Window::new("Plugin Permission").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
         ui.label(text);
-        ui.label(RichText::new("You can change this later in Plugins > Manage Plugins.").small().color(theme::TEXT_DIM));
+        ui.label(RichText::new("You can change this later in Plugins > Manage Plugins.").small().color(theme::text_dim()));
         ui.horizontal(|ui| {
             if ui.button("Allow").clicked() {
                 if let Ok(mut g) = permissions::global().lock() {
@@ -862,9 +862,9 @@ fn publish_dialog(ctx: &egui::Context, m: &mut PluginManager, client: Option<Sha
             ui.add(egui::TextEdit::singleline(&mut d.overwrite).hint_text("asset id (empty: new plugin)"));
             ui.end_row();
         });
-        ui.label(RichText::new("The plugin is published private, not for sale.").small().color(theme::TEXT_DIM));
+        ui.label(RichText::new("The plugin is published private, not for sale.").small().color(theme::text_dim()));
         if let Some(e) = &d.error {
-            ui.label(RichText::new(e).color(theme::ERROR));
+            ui.label(RichText::new(e).color(theme::error()));
         }
         ui.horizontal(|ui| {
             let busy = m.publishing;

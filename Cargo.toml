@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/rustudio-profiler-ui", "crates/rustudio-core", "crates/rustudio-physics", "crates/rustudio-render", "crates/rustudio-engine", "crates/rustudio-player", "crates/rustudio-account", "crates/rustudio-net", "crates/rustudio-web"]
+members = [".", "crates/rustudio-addons", "crates/rustudio-profiler-ui", "crates/rustudio-core", "crates/rustudio-physics", "crates/rustudio-render", "crates/rustudio-engine", "crates/rustudio-player", "crates/rustudio-account", "crates/rustudio-net", "crates/rustudio-web"]
 resolver = "2"
 
 [workspace.package]
@@ -22,6 +22,7 @@ web-editor = []
 
 [dependencies]
 log = "0.4"
+rustudio-addons = { path = "crates/rustudio-addons" }
 rustudio-core = { path = "crates/rustudio-core" }
 rustudio-physics = { path = "crates/rustudio-physics" }
 rustudio-render = { path = "crates/rustudio-render" }

@@ -389,7 +389,7 @@ fn icon_pill(
 ) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     let bg = if active {
-        theme::ACCENT
+        theme::accent()
     } else if resp.hovered() {
         Color32::from_rgba_unmultiplied(255, 255, 255, 24)
     } else {
@@ -417,7 +417,7 @@ fn icon_labeled_pill(
 ) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let bg = if active {
-        theme::ACCENT
+        theme::accent()
     } else if resp.hovered() {
         Color32::from_rgba_unmultiplied(255, 255, 255, 24)
     } else {
@@ -786,7 +786,7 @@ impl Editor {
                         if turbo {
                             Color32::from_rgb(56, 189, 248)
                         } else if self.mobile_ui.joystick_active {
-                            theme::ACCENT.gamma_multiply(0.95)
+                            theme::accent().gamma_multiply(0.95)
                         } else {
                             Color32::from_rgba_unmultiplied(225, 232, 245, (195.0 * vis_mul) as u8)
                         },
@@ -844,14 +844,14 @@ impl Editor {
                         } else {
                             CornerRadius { nw: rad, ne: rad, sw: 0, se: 0 }
                         };
-                        p.rect_filled(up_r, up_cr, theme::ACCENT.gamma_multiply(0.55 + 0.40 * active_y.abs()));
+                        p.rect_filled(up_r, up_cr, theme::accent().gamma_multiply(0.55 + 0.40 * active_y.abs()));
                     } else if active_y < 0.0 {
                         let dn_cr = if a_horiz {
                             CornerRadius { nw: 0, sw: 0, ne: rad, se: rad }
                         } else {
                             CornerRadius { nw: 0, ne: 0, sw: rad, se: rad }
                         };
-                        p.rect_filled(dn_r, dn_cr, theme::ACCENT.gamma_multiply(0.55 + 0.40 * active_y.abs()));
+                        p.rect_filled(dn_r, dn_cr, theme::accent().gamma_multiply(0.55 + 0.40 * active_y.abs()));
                     }
                     let div_col = Color32::from_rgba_unmultiplied(255, 255, 255, (60.0 * vis_mul) as u8);
                     if a_horiz {
@@ -1036,7 +1036,7 @@ impl Editor {
 
         // 1. Full-bleed 3D viewport!
         egui::CentralPanel::default()
-            .frame(Frame::new().fill(theme::BG))
+            .frame(Frame::new().fill(theme::bg()))
             .show(ui, |ui| {
                 self.viewport_ui(ui);
             });
@@ -1187,7 +1187,7 @@ impl Editor {
                             Align2::CENTER_CENTER,
                             format!("{:.0} fps", self.fps),
                             FontId::monospace(sub_fs),
-                            theme::TEXT_DIM,
+                            theme::text_dim(),
                         );
                     });
                 });
@@ -1439,7 +1439,7 @@ impl Editor {
             MobileAction::Union | MobileAction::Intersect | MobileAction::Separate => {
                 Color32::from_rgb(183, 135, 242)
             }
-            _ => theme::TEXT,
+            _ => theme::text(),
         };
         if enabled {
             base
@@ -1528,7 +1528,7 @@ impl Editor {
                                     let play_btn = egui::Button::new(
                                         RichText::new("▶ Play").size(12.5 * pl.scale.clamp(0.85, 1.25)).color(Color32::WHITE).strong(),
                                     )
-                                    .fill(theme::ACCENT)
+                                    .fill(theme::accent())
                                     .corner_radius(12.0);
                                     if ui.add_sized([play_w, play_h], play_btn).clicked() {
                                         pending_play = true;
@@ -1541,7 +1541,7 @@ impl Editor {
                                             Align2::CENTER_CENTER,
                                             format!("{:.0} fps", self.fps),
                                             FontId::monospace(11.0 * pl.scale.clamp(0.85, 1.2)),
-                                            theme::TEXT_DIM,
+                                            theme::text_dim(),
                                         );
                                     }
                                 });
@@ -1666,7 +1666,7 @@ impl Editor {
                                         ui.label(
                                             RichText::new(lbl)
                                                 .size(12.0 * pl.scale.clamp(0.85, 1.2))
-                                                .color(theme::TEXT)
+                                                .color(theme::text())
                                                 .strong(),
                                         );
                                         if horizontal {
@@ -1702,11 +1702,11 @@ impl Editor {
                                                     let n = items.len().max(1) as f32;
                                                     let tab_w = ((avail_w - (n - 1.0) * 3.0 - 12.0) / n).clamp(38.0, 66.0);
                                                     let font_sz = if tab_w < 46.0 { 9.5 } else if tab_w < 54.0 { 10.5 } else { 11.5 };
-                                                    let bg = if active { theme::ACCENT } else { Color32::TRANSPARENT };
+                                                    let bg = if active { theme::accent() } else { Color32::TRANSPARENT };
                                                     let btn = egui::Button::new(
                                                         RichText::new(action.short_label())
                                                             .size(font_sz)
-                                                            .color(if active { Color32::WHITE } else { theme::TEXT }),
+                                                            .color(if active { Color32::WHITE } else { theme::text() }),
                                                     )
                                                     .fill(bg)
                                                     .corner_radius(10.0);
@@ -1729,11 +1729,11 @@ impl Editor {
                                                             ui.painter().circle_stroke(
                                                                 head_r.center(),
                                                                 head_r.width() * 0.5 + 1.0,
-                                                                Stroke::new(2.0, theme::ACCENT),
+                                                                Stroke::new(2.0, theme::accent()),
                                                             );
                                                         }
                                                     } else {
-                                                        let fill = if self.game.account.open { theme::ACCENT } else { theme::PANEL_ALT };
+                                                        let fill = if self.game.account.open { theme::accent() } else { theme::panel_alt() };
                                                         ui.painter().circle_filled(r.center(), btn_sz * 0.42, fill);
                                                         rustudio_engine::ti::paint(ui.painter(), r.shrink(btn_sz * 0.23), "user", Color32::WHITE);
                                                     }
@@ -1747,7 +1747,7 @@ impl Editor {
                                                         format!("{:.0}s", self.game.move_inc)
                                                     };
                                                     let btn = egui::Button::new(
-                                                        RichText::new(lbl).size(11.0 * pl.scale.clamp(0.85, 1.2)).color(theme::TEXT).strong(),
+                                                        RichText::new(lbl).size(11.0 * pl.scale.clamp(0.85, 1.2)).color(theme::text()).strong(),
                                                     )
                                                     .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 16))
                                                     .corner_radius(8.0);
@@ -1798,7 +1798,7 @@ impl Editor {
                                                     let purple = Color32::from_rgb(183, 135, 242);
                                                     if any_ready { purple } else { purple.gamma_multiply(0.45) }
                                                 } else {
-                                                    theme::TEXT
+                                                    theme::text()
                                                 };
                                                 let (r, bresp) = if use_icon_labels {
                                                     ui.allocate_exact_size(Vec2::new(tile_w, tile_h), Sense::click())
@@ -1807,7 +1807,7 @@ impl Editor {
                                                     ui.allocate_exact_size(Vec2::new(pill_w, btn_sz), Sense::click())
                                                 };
                                                 let bg = if open {
-                                                    theme::ACCENT
+                                                    theme::accent()
                                                 } else if bresp.hovered() {
                                                     Color32::from_rgba_unmultiplied(255, 255, 255, 24)
                                                 } else {
@@ -1829,7 +1829,7 @@ impl Editor {
                                                         ui.painter(),
                                                         chev_r,
                                                         "chevron-up",
-                                                        if open { Color32::WHITE } else { theme::TEXT_DIM },
+                                                        if open { Color32::WHITE } else { theme::text_dim() },
                                                     );
                                                     let short = if is_solid {
                                                         "Solid"
@@ -1862,7 +1862,7 @@ impl Editor {
                                                             ui.painter(),
                                                             chev_r,
                                                             "chevron-down",
-                                                            if open { Color32::WHITE } else { theme::TEXT_DIM },
+                                                            if open { Color32::WHITE } else { theme::text_dim() },
                                                         );
                                                     }
                                                 }
@@ -2017,7 +2017,7 @@ impl Editor {
                         ui.set_min_height(btn_h);
                         ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
                         ui.spacing_mut().button_padding = Vec2::new(12.0, 4.0);
-                        ui.label(RichText::new("Box Select: drag to select").size(12.5).color(theme::TEXT).strong());
+                        ui.label(RichText::new("Box Select: drag to select").size(12.5).color(theme::text()).strong());
                         let add_btn = egui::Button::new(
                             RichText::new(if self.mobile_ui.multi_select_add { "+ Add: ON" } else { "+ Add" })
                                 .size(12.0)
@@ -2025,7 +2025,7 @@ impl Editor {
                                 .strong(),
                         )
                         .fill(if self.mobile_ui.multi_select_add {
-                            theme::ACCENT
+                            theme::accent()
                         } else {
                             Color32::from_rgba_unmultiplied(255, 255, 255, 20)
                         })
@@ -2097,9 +2097,9 @@ impl Editor {
                 glass_frame(Margin::same(8), 14, 0.96).show(ui, |ui| {
                     ui.set_width(w - 16.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(&label).size(12.5).strong().color(theme::TEXT));
+                        ui.label(RichText::new(&label).size(12.5).strong().color(theme::text()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if icon_pill(ui, "x", 24.0, false, theme::TEXT, "Close").clicked() {
+                            if icon_pill(ui, "x", 24.0, false, theme::text(), "Close").clicked() {
                                 close = true;
                             }
                         });
@@ -2115,7 +2115,7 @@ impl Editor {
                             let sense = if enabled { Sense::click() } else { Sense::hover() };
                             let (r, resp) = ui.allocate_exact_size(Vec2::new(w - 20.0, 30.0), sense);
                             let bg = if active {
-                                theme::ACCENT.gamma_multiply(0.85)
+                                theme::accent().gamma_multiply(0.85)
                             } else if enabled && resp.hovered() {
                                 Color32::from_rgba_unmultiplied(255, 255, 255, 22)
                             } else if enabled {
@@ -2134,7 +2134,7 @@ impl Editor {
                             let text_col = if enabled {
                                 Color32::WHITE
                             } else {
-                                theme::TEXT_DIM.gamma_multiply(0.55)
+                                theme::text_dim().gamma_multiply(0.55)
                             };
                             ui.painter().text(
                                 Pos2::new(r.min.x + 30.0, r.center().y),
@@ -2150,7 +2150,7 @@ impl Editor {
                                         Align2::RIGHT_CENTER,
                                         hint,
                                         FontId::proportional(10.5),
-                                        theme::TEXT_DIM.gamma_multiply(0.55),
+                                        theme::text_dim().gamma_multiply(0.55),
                                     );
                                 }
                             }
@@ -2214,9 +2214,9 @@ impl Editor {
                             .map(|i| i.name.clone())
                             .unwrap_or_else(|| "Part".into());
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(name).size(13.0).strong().color(theme::TEXT));
+                            ui.label(RichText::new(name).size(13.0).strong().color(theme::text()));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                                if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                     close = true;
                                 }
                             });
@@ -2241,7 +2241,7 @@ impl Editor {
                                     let fill = if *act == MobileAction::Delete {
                                         Color32::from_rgba_unmultiplied(210, 62, 58, 175)
                                     } else if active {
-                                        theme::ACCENT
+                                        theme::accent()
                                     } else {
                                         Color32::from_rgba_unmultiplied(255, 255, 255, 16)
                                     };
@@ -2269,7 +2269,7 @@ impl Editor {
                         if !csg_acts.is_empty() {
                             ui.add_space(4.0);
                             ui.separator();
-                            ui.label(RichText::new("Solid Modeling").size(11.0).color(theme::TEXT_DIM));
+                            ui.label(RichText::new("Solid Modeling").size(11.0).color(theme::text_dim()));
                             ui.add_space(2.0);
                             egui::Grid::new("ctx_part_csg_grid")
                                 .num_columns(2)
@@ -2298,9 +2298,9 @@ impl Editor {
                         }
                     } else {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("Insert Here").size(13.0).strong().color(theme::TEXT));
+                            ui.label(RichText::new("Insert Here").size(13.0).strong().color(theme::text()));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                                if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                     close = true;
                                 }
                             });
@@ -2504,7 +2504,7 @@ impl Editor {
                             let s_pos = Pos2::new(wrect.max.x + 2.0, wrect.max.y + 2.0);
                             let s_rect = Rect::from_center_size(s_pos, Vec2::splat(26.0));
                             let s_resp = ui.interact(s_rect, ui.id().with(("scale_w", &w.id)), Sense::drag());
-                            p.circle_filled(s_pos, 11.0, theme::ACCENT);
+                            p.circle_filled(s_pos, 11.0, theme::accent());
                             p.circle_stroke(s_pos, 11.0, Stroke::new(1.5, Color32::WHITE));
                             rustudio_engine::ti::paint(p, Rect::from_center_size(s_pos, Vec2::splat(13.0)), "arrows-diagonal", Color32::WHITE);
                             if s_resp.drag_started() {
@@ -2710,7 +2710,7 @@ impl Editor {
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                                 let pl = w_clone.placement(portrait);
                                 ui.label(RichText::new(&w_clone.name).size(12.0).strong().color(Color32::from_rgb(125, 211, 252)));
-                                ui.label(RichText::new(format!("{:.0}%", pl.scale * 100.0)).size(11.0).color(theme::TEXT_DIM));
+                                ui.label(RichText::new(format!("{:.0}%", pl.scale * 100.0)).size(11.0).color(theme::text_dim()));
 
                                 if matches!(w_clone.kind, WidgetKind::Bar { .. }) {
                                     if ui.small_button("Edit Items").clicked() {
@@ -2819,7 +2819,7 @@ impl Editor {
                         ui.label(RichText::new("Edit Menu:").size(13.5).strong());
                         ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if icon_pill(ui, "x", 24.0, false, theme::TEXT, "Close").clicked() {
+                            if icon_pill(ui, "x", 24.0, false, theme::text(), "Close").clicked() {
                                 close = true;
                             }
                             if ui.button("Done").clicked() {
@@ -2852,7 +2852,7 @@ impl Editor {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new("Icon:").small().weak());
                                 for &ic in ALLOWED_CUSTOM_ICONS.iter().take(10) {
-                                    if icon_pill(ui, ic, 24.0, icon == ic, theme::TEXT, ic).clicked() {
+                                    if icon_pill(ui, ic, 24.0, icon == ic, theme::text(), ic).clicked() {
                                         *icon = ic.to_string();
                                         changed = true;
                                     }
@@ -2869,8 +2869,8 @@ impl Editor {
                                         ui.label(act.label());
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             if icon_pill(ui, "x", 22.0, false, Color32::from_rgb(245, 104, 98), "Remove").clicked() { rem = Some(idx); }
-                                            if idx + 1 < ditems.len() && icon_pill(ui, "chevron-down", 22.0, false, theme::TEXT, "Move Down").clicked() { move_dn = Some(idx); }
-                                            if idx > 0 && icon_pill(ui, "chevron-up", 22.0, false, theme::TEXT, "Move Up").clicked() { move_up = Some(idx); }
+                                            if idx + 1 < ditems.len() && icon_pill(ui, "chevron-down", 22.0, false, theme::text(), "Move Down").clicked() { move_dn = Some(idx); }
+                                            if idx > 0 && icon_pill(ui, "chevron-up", 22.0, false, theme::text(), "Move Up").clicked() { move_up = Some(idx); }
                                         });
                                     });
                                 }
@@ -2927,8 +2927,8 @@ impl Editor {
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if icon_pill(ui, "x", 22.0, false, Color32::from_rgb(245, 104, 98), "Remove").clicked() { rem = Some(idx); }
-                                    if idx + 1 < items.len() && icon_pill(ui, "chevron-down", 22.0, false, theme::TEXT, "Move Down").clicked() { move_dn = Some(idx); }
-                                    if idx > 0 && icon_pill(ui, "chevron-up", 22.0, false, theme::TEXT, "Move Up").clicked() { move_up = Some(idx); }
+                                    if idx + 1 < items.len() && icon_pill(ui, "chevron-down", 22.0, false, theme::text(), "Move Down").clicked() { move_dn = Some(idx); }
+                                    if idx > 0 && icon_pill(ui, "chevron-up", 22.0, false, theme::text(), "Move Up").clicked() { move_up = Some(idx); }
                                 });
                             });
                         }
@@ -3004,7 +3004,7 @@ impl Editor {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Starter Layout Presets").size(14.0).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                            if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                 close = true;
                             }
                         });
@@ -3012,7 +3012,7 @@ impl Editor {
                     ui.separator();
                     for &preset in LayoutPreset::ALL {
                         let btn = egui::Button::new(
-                            RichText::new(format!("{}\n{}", preset.name(), preset.description())).size(12.0).color(theme::TEXT),
+                            RichText::new(format!("{}\n{}", preset.name(), preset.description())).size(12.0).color(theme::text()),
                         )
                         .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 12))
                         .corner_radius(10.0);
@@ -3046,7 +3046,7 @@ impl Editor {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Export & Safe Import Layout").size(14.0).strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                            if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                 close = true;
                             }
                         });
@@ -3174,7 +3174,7 @@ impl Editor {
                                             ui.label(RichText::new(format!(
                                                 "{} bars · {} custom dropdowns · {} actions",
                                                 prev.bar_count, prev.dropdown_count, prev.action_count
-                                            )).size(11.5).color(theme::TEXT));
+                                            )).size(11.5).color(theme::text()));
                                             if prev.skipped_items > 0 || prev.clamped_fields > 0 {
                                                 ui.label(RichText::new(format!(
                                                     "Sanitized: {} unknown items skipped, {} values clamped.",
@@ -3183,7 +3183,7 @@ impl Editor {
                                             }
                                             if ui.add(
                                                 egui::Button::new(RichText::new("Apply Imported Layout").color(Color32::WHITE).strong())
-                                                    .fill(theme::ACCENT)
+                                                    .fill(theme::accent())
                                                     .corner_radius(8.0),
                                             ).clicked() {
                                                 self.mobile_ui.layout_undo = Some(self.mobile_ui.layout.clone());
@@ -3334,19 +3334,19 @@ impl Editor {
                                     RichText::new(format!("{} ({})", drawer.title(), self.game.doc.selection.len()))
                                         .size(13.5)
                                         .strong()
-                                        .color(theme::TEXT),
+                                        .color(theme::text()),
                                 );
                             } else {
-                                ui.label(RichText::new(drawer.title()).size(13.5).strong().color(theme::TEXT));
+                                ui.label(RichText::new(drawer.title()).size(13.5).strong().color(theme::text()));
                             }
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                                if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                     self.mobile_ui.open_drawer = None;
                                 }
                                 if drawer == MobileDrawer::Scripts {
                                     let icon = if self.mobile_ui.scripts_fullscreen { "minimize" } else { "maximize" };
                                     let tip = if self.mobile_ui.scripts_fullscreen { "Restore Size" } else { "Fullscreen" };
-                                    if icon_pill(ui, icon, 26.0, self.mobile_ui.scripts_fullscreen, theme::TEXT, tip).clicked() {
+                                    if icon_pill(ui, icon, 26.0, self.mobile_ui.scripts_fullscreen, theme::text(), tip).clicked() {
                                         android_bridge::haptic(HapticKind::Tick);
                                         self.mobile_ui.scripts_fullscreen = !self.mobile_ui.scripts_fullscreen;
                                     }
@@ -3361,7 +3361,7 @@ impl Editor {
                                             "cursor-text",
                                             26.0,
                                             self.mobile_ui.script_touch_select,
-                                            theme::TEXT,
+                                            theme::text(),
                                             sel_tip,
                                         )
                                         .clicked()
@@ -3384,7 +3384,7 @@ impl Editor {
                                             "list-tree",
                                             26.0,
                                             self.mobile_ui.scripts_browser_open,
-                                            theme::TEXT,
+                                            theme::text(),
                                             browse_tip,
                                         )
                                         .clicked()
@@ -3397,7 +3397,7 @@ impl Editor {
                                 if drawer == MobileDrawer::Output {
                                     let has_sel = self.output_view.has_selection();
                                     let copy_tip = if has_sel { "Copy Selection" } else { "Copy All Output" };
-                                    if icon_pill(ui, "copy", 26.0, has_sel, theme::TEXT, copy_tip).clicked() {
+                                    if icon_pill(ui, "copy", 26.0, has_sel, theme::text(), copy_tip).clicked() {
                                         let text = self
                                             .output_view
                                             .selected_text(&self.game.log)
@@ -3426,7 +3426,7 @@ impl Editor {
                                         "cursor-text",
                                         26.0,
                                         self.output_view.touch_select,
-                                        theme::TEXT,
+                                        theme::text(),
                                         sel_tip,
                                     )
                                     .clicked()
@@ -3442,7 +3442,7 @@ impl Editor {
                                         | MobileDrawer::Properties
                                         | MobileDrawer::Explorer
                                 ) {
-                                    if icon_pill(ui, "keyboard", 26.0, false, theme::TEXT, "Show Keyboard").clicked() {
+                                    if icon_pill(ui, "keyboard", 26.0, false, theme::text(), "Show Keyboard").clicked() {
                                         android_bridge::show_keyboard_now();
                                     }
                                 }
@@ -3457,7 +3457,7 @@ impl Editor {
                                         "list-check",
                                         26.0,
                                         self.explorer.multi_select,
-                                        theme::TEXT,
+                                        theme::text(),
                                         multi_tip,
                                     )
                                     .clicked()
@@ -3470,7 +3470,7 @@ impl Editor {
                                     let manage_btn = egui::Button::new(
                                         RichText::new("Manage…").size(11.5).color(Color32::WHITE).strong(),
                                     )
-                                    .fill(theme::ACCENT)
+                                    .fill(theme::accent())
                                     .corner_radius(8.0);
                                     if ui.add_sized([68.0, 24.0], manage_btn).clicked() {
                                         android_bridge::haptic(HapticKind::Tick);
@@ -3527,19 +3527,19 @@ impl Editor {
         ui.add_space(16.0);
         ui.vertical_centered(|ui| {
             let icon_rect = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover()).0;
-            rustudio_engine::ti::paint(ui.painter(), icon_rect, "puzzle", theme::TEXT_DIM);
+            rustudio_engine::ti::paint(ui.painter(), icon_rect, "puzzle", theme::text_dim());
             ui.add_space(6.0);
             ui.label(
                 RichText::new("Plugins are not yet available in Rustudio Web.")
                     .size(12.5)
-                    .color(theme::TEXT)
+                    .color(theme::text())
                     .strong(),
             );
             ui.add_space(4.0);
             ui.label(
                 RichText::new("Built-in tools (Move, Scale, Rotate, Transform, Terrain) are built right into the editor.")
                     .size(11.5)
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         });
     }
@@ -3558,11 +3558,11 @@ impl Editor {
                 let btn = egui::Button::new(
                     RichText::new(label)
                         .size(11.5)
-                        .color(if primary { Color32::WHITE } else { theme::TEXT })
+                        .color(if primary { Color32::WHITE } else { theme::text() })
                         .strong(),
                 )
                 .fill(if primary {
-                    theme::ACCENT
+                    theme::accent()
                 } else {
                     Color32::from_rgba_unmultiplied(255, 255, 255, 14)
                 })
@@ -3583,8 +3583,8 @@ impl Editor {
         if let Some(_active_id) = self.plugins.active_plugin() {
             ui.add_space(4.0);
             Frame::new()
-                .fill(theme::ACCENT.gamma_multiply(0.22))
-                .stroke(Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.65)))
+                .fill(theme::accent().gamma_multiply(0.22))
+                .stroke(Stroke::new(1.0, theme::accent().gamma_multiply(0.65)))
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(Margin::symmetric(8, 5))
                 .show(ui, |ui| {
@@ -3607,7 +3607,7 @@ impl Editor {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             // Open plugin DockWidgetPluginGui windows list (quick close).
             if !active_widgets.is_empty() {
-                ui.label(RichText::new("OPEN PLUGIN PANELS").size(10.5).color(theme::TEXT_DIM).strong());
+                ui.label(RichText::new("OPEN PLUGIN PANELS").size(10.5).color(theme::text_dim()).strong());
                 ui.add_space(2.0);
                 for (slot_idx, title, _) in &active_widgets {
                     Frame::new()
@@ -3616,9 +3616,9 @@ impl Editor {
                         .inner_margin(Margin::symmetric(8, 4))
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(title).size(12.0).color(theme::TEXT));
+                                ui.label(RichText::new(title).size(12.0).color(theme::text()));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if icon_pill(ui, "x", 22.0, false, theme::TEXT_DIM, "Close Panel").clicked() {
+                                    if icon_pill(ui, "x", 22.0, false, theme::text_dim(), "Close Panel").clicked() {
                                         pending_close_widget = Some(*slot_idx);
                                     }
                                 });
@@ -3633,25 +3633,25 @@ impl Editor {
                 ui.add_space(12.0);
                 ui.vertical_centered(|ui| {
                     let icon_rect = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover()).0;
-                    rustudio_engine::ti::paint(ui.painter(), icon_rect, "puzzle", theme::TEXT_DIM);
+                    rustudio_engine::ti::paint(ui.painter(), icon_rect, "puzzle", theme::text_dim());
                     ui.add_space(6.0);
                     let msg = if installed_count > 0 {
                         format!("{installed_count} plugin(s) installed, no active toolbar buttons.")
                     } else {
                         "No plugin toolbars loaded yet.".into()
                     };
-                    ui.label(RichText::new(msg).size(12.5).color(theme::TEXT).strong());
+                    ui.label(RichText::new(msg).size(12.5).color(theme::text()).strong());
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new("Install, enable, or browse Creator Store & built-in plugins in Plugin Management.")
                             .size(11.5)
-                            .color(theme::TEXT_DIM),
+                            .color(theme::text_dim()),
                     );
                     ui.add_space(8.0);
                     let open_btn = egui::Button::new(
                         RichText::new("Open Plugin Management").size(12.5).color(Color32::WHITE).strong(),
                     )
-                    .fill(theme::ACCENT)
+                    .fill(theme::accent())
                     .corner_radius(9.0);
                     if ui.add_sized([196.0, 34.0], open_btn).clicked() {
                         pending_action = Some("manage_plugins");
@@ -3668,9 +3668,9 @@ impl Editor {
 
             for g in &groups {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&g.name).size(12.0).color(theme::TEXT).strong());
+                    ui.label(RichText::new(&g.name).size(12.0).color(theme::text()).strong());
                     if !g.plugin_name.is_empty() && g.plugin_name != g.name {
-                        ui.label(RichText::new(&g.plugin_name).size(10.5).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(&g.plugin_name).size(10.5).color(theme::text_dim()));
                     }
                 });
                 ui.add_space(3.0);
@@ -3685,14 +3685,14 @@ impl Editor {
                                 if usable { Sense::click() } else { Sense::hover() },
                             );
                             let bg = if b.active {
-                                theme::ACCENT.gamma_multiply(0.35)
+                                theme::accent().gamma_multiply(0.35)
                             } else if usable && resp.hovered() {
                                 Color32::from_rgba_unmultiplied(255, 255, 255, 22)
                             } else {
                                 Color32::from_rgba_unmultiplied(255, 255, 255, 11)
                             };
                             let stroke = if b.active {
-                                Stroke::new(1.5, theme::ACCENT)
+                                Stroke::new(1.5, theme::accent())
                             } else {
                                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 18))
                             };
@@ -3705,7 +3705,7 @@ impl Editor {
                                 Pos2::new(rect.center().x, rect.min.y + 20.0),
                                 Vec2::splat(28.0),
                             );
-                            self.paint_plugin_icon(ctx, painter, icon_box, &b.icon, dim(Color32::WHITE), dim(theme::TEXT));
+                            self.paint_plugin_icon(ctx, painter, icon_box, &b.icon, dim(Color32::WHITE), dim(theme::text()));
 
                             let mut label = b.label.trim().to_string();
                             if label.is_empty() {
@@ -3719,7 +3719,7 @@ impl Editor {
                                 Align2::CENTER_CENTER,
                                 label,
                                 egui::FontId::proportional(10.5),
-                                dim(if b.active { Color32::WHITE } else { theme::TEXT }),
+                                dim(if b.active { Color32::WHITE } else { theme::text() }),
                             );
 
                             let tip = if b.tooltip.trim().is_empty() {
@@ -3953,7 +3953,7 @@ impl Editor {
                 let btn = egui::Button::new(
                     RichText::new(back_lbl).size(11.5).color(Color32::WHITE).strong(),
                 )
-                .fill(theme::ACCENT)
+                .fill(theme::accent())
                 .corner_radius(7.0);
                 if ui.add(btn).clicked() {
                     android_bridge::haptic(HapticKind::Tick);
@@ -3967,7 +3967,7 @@ impl Editor {
                 egui::TextEdit::singleline(&mut self.mobile_ui.scripts_search)
                     .hint_text("Search scripts or path…"),
             );
-            if has_query && icon_pill(ui, "x", 24.0, false, theme::TEXT_DIM, "Clear search").clicked() {
+            if has_query && icon_pill(ui, "x", 24.0, false, theme::text_dim(), "Clear search").clicked() {
                 self.mobile_ui.scripts_search.clear();
             }
         });
@@ -3990,7 +3990,7 @@ impl Editor {
                         let (l_icon, l_col) = crate::class_icons::icon_for("LocalScript");
                         let (m_icon, m_col) = crate::class_icons::icon_for("ModuleScript");
                         let filters: [(u8, Option<&'static str>, String, Color32); 4] = [
-                            (0, None, format!("All ({total_count})"), theme::ACCENT),
+                            (0, None, format!("All ({total_count})"), theme::accent()),
                             (1, Some(s_icon), format!("Script ({count_server})"), s_col),
                             (2, Some(l_icon), format!("Local ({count_local})"), l_col),
                             (3, Some(m_icon), format!("Module ({count_module})"), m_col),
@@ -4007,7 +4007,7 @@ impl Editor {
                             } else {
                                 Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 18))
                             };
-                            let text_col = if sel { Color32::WHITE } else { theme::TEXT_DIM };
+                            let text_col = if sel { Color32::WHITE } else { theme::text_dim() };
                             let resp = if let Some(ic) = icon_opt {
                                 let mut job = egui::text::LayoutJob::default();
                                 if let Some((ch, fam)) = rustudio_engine::ti::glyph(ic) {
@@ -4142,7 +4142,7 @@ impl Editor {
                         "No scripts match your filter."
                     })
                     .size(12.5)
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
                 );
                 if total_count == 0 {
                     ui.add_space(6.0);
@@ -4177,7 +4177,7 @@ impl Editor {
                                 RichText::new(&s.service)
                                     .size(10.5)
                                     .strong()
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                             );
                         });
                     }
@@ -4188,9 +4188,9 @@ impl Editor {
                         ui.allocate_exact_size(Vec2::new(row_w, row_h), Sense::click());
                     let bg = if s.is_active {
                         Color32::from_rgba_unmultiplied(
-                            theme::ACCENT.r(),
-                            theme::ACCENT.g(),
-                            theme::ACCENT.b(),
+                            theme::accent().r(),
+                            theme::accent().g(),
+                            theme::accent().b(),
                             42,
                         )
                     } else if resp.hovered() {
@@ -4199,7 +4199,7 @@ impl Editor {
                         Color32::from_rgba_unmultiplied(255, 255, 255, 8)
                     };
                     let stroke = if s.is_active {
-                        Stroke::new(1.0, theme::ACCENT)
+                        Stroke::new(1.0, theme::accent())
                     } else {
                         Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                     };
@@ -4217,20 +4217,20 @@ impl Editor {
                     let meta_galley = ui.painter().layout_no_wrap(
                         meta,
                         FontId::proportional(10.5),
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     let right_pad = 10.0;
                     let meta_x = rect.max.x - right_pad - meta_galley.size().x;
                     ui.painter().galley(
                         Pos2::new(meta_x, rect.center().y - meta_galley.size().y * 0.5),
                         meta_galley,
-                        theme::TEXT_DIM,
+                        theme::text_dim(),
                     );
                     if s.is_open {
                         ui.painter().circle_filled(
                             Pos2::new(meta_x - 8.0, rect.center().y),
                             3.0,
-                            theme::ACCENT,
+                            theme::accent(),
                         );
                     }
 
@@ -4248,7 +4248,7 @@ impl Editor {
                             egui::Align2::LEFT_CENTER,
                             &s.name,
                             FontId::proportional(12.5),
-                            theme::TEXT,
+                            theme::text(),
                         );
                     } else {
                         tp.text(
@@ -4256,14 +4256,14 @@ impl Editor {
                             egui::Align2::LEFT_CENTER,
                             &s.name,
                             FontId::proportional(12.5),
-                            theme::TEXT,
+                            theme::text(),
                         );
                         tp.text(
                             Pos2::new(text_left, rect.min.y + 29.0),
                             egui::Align2::LEFT_CENTER,
                             &s.rel_path,
                             FontId::proportional(10.5),
-                            theme::TEXT_DIM,
+                            theme::text_dim(),
                         );
                     }
 
@@ -4309,7 +4309,7 @@ impl Editor {
                 ui.spacing_mut().item_spacing = Vec2::new(3.0, 1.0);
                 ui.spacing_mut().button_padding = btn_pad;
 
-                let undo_col = if can_undo { theme::TEXT } else { theme::TEXT_DIM };
+                let undo_col = if can_undo { theme::text() } else { theme::text_dim() };
                 let undo_resp = icon_pill(
                     ui,
                     "arrow-back-up",
@@ -4332,7 +4332,7 @@ impl Editor {
                     }
                 }
 
-                let redo_col = if can_redo { theme::TEXT } else { theme::TEXT_DIM };
+                let redo_col = if can_redo { theme::text() } else { theme::text_dim() };
                 let redo_resp = icon_pill(
                     ui,
                     "arrow-forward-up",
@@ -4359,7 +4359,7 @@ impl Editor {
 
                 let mut clip_btn = |ui: &mut egui::Ui, lbl: &str| {
                     let resp = ui.add(
-                        egui::Button::new(RichText::new(lbl).size(btn_font).color(theme::TEXT).strong())
+                        egui::Button::new(RichText::new(lbl).size(btn_font).color(theme::text()).strong())
                             .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 18))
                             .corner_radius(5.0),
                     );
@@ -4430,7 +4430,7 @@ impl Editor {
                     ("end", "end\n", 0),
                 ] {
                     let resp = ui.add(
-                        egui::Button::new(RichText::new(lbl).size(btn_font).color(theme::TEXT))
+                        egui::Button::new(RichText::new(lbl).size(btn_font).color(theme::text()))
                             .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 12))
                             .corner_radius(5.0),
                     );
@@ -4471,7 +4471,7 @@ impl Editor {
             // phone keyboard keeps maximum code lines visible.
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                let browse_btn = icon_pill(ui, "list-tree", 22.0, false, theme::TEXT, "Browse Scripts");
+                let browse_btn = icon_pill(ui, "list-tree", 22.0, false, theme::text(), "Browse Scripts");
                 if browse_btn.clicked() {
                     android_bridge::haptic(HapticKind::Tick);
                     self.mobile_ui.scripts_browser_open = true;
@@ -4517,7 +4517,7 @@ impl Editor {
                                         0.0,
                                         egui::TextFormat {
                                             font_id: FontId::proportional(11.5),
-                                            color: if sel { Color32::WHITE } else { theme::TEXT },
+                                            color: if sel { Color32::WHITE } else { theme::text() },
                                             ..Default::default()
                                         },
                                     );
@@ -4527,7 +4527,7 @@ impl Editor {
                                     0.0,
                                     egui::TextFormat {
                                         font_id: FontId::proportional(11.5),
-                                        color: if sel { Color32::WHITE } else { theme::TEXT },
+                                        color: if sel { Color32::WHITE } else { theme::text() },
                                         ..Default::default()
                                     },
                                 );
@@ -4535,7 +4535,7 @@ impl Editor {
                                 if tab_resp.clicked() {
                                     self.mobile_ui.active_script = Some(r);
                                 }
-                                if icon_pill(ui, "x", 18.0, false, theme::TEXT_DIM, "Close Script").clicked() {
+                                if icon_pill(ui, "x", 18.0, false, theme::text_dim(), "Close Script").clicked() {
                                     close_one = Some(r);
                                 }
                             }
@@ -4550,7 +4550,7 @@ impl Editor {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
-                    if icon_pill(ui, "x", 22.0, false, theme::TEXT, "Close").clicked() {
+                    if icon_pill(ui, "x", 22.0, false, theme::text(), "Close").clicked() {
                         self.mobile_ui.open_drawer = None;
                     }
                     let sel_tip = if self.mobile_ui.script_touch_select {
@@ -4563,7 +4563,7 @@ impl Editor {
                         "cursor-text",
                         22.0,
                         self.mobile_ui.script_touch_select,
-                        theme::TEXT,
+                        theme::text(),
                         sel_tip,
                     )
                     .clicked()
@@ -4575,7 +4575,7 @@ impl Editor {
                         }
                     }
                     let fs_icon = if self.mobile_ui.scripts_fullscreen { "minimize" } else { "maximize" };
-                    if icon_pill(ui, fs_icon, 22.0, self.mobile_ui.scripts_fullscreen, theme::TEXT, "Toggle Fullscreen").clicked() {
+                    if icon_pill(ui, fs_icon, 22.0, self.mobile_ui.scripts_fullscreen, theme::text(), "Toggle Fullscreen").clicked() {
                         android_bridge::haptic(HapticKind::Tick);
                         self.mobile_ui.scripts_fullscreen = !self.mobile_ui.scripts_fullscreen;
                     }
@@ -4619,7 +4619,7 @@ impl Editor {
                                         0.0,
                                         egui::TextFormat {
                                             font_id: FontId::proportional(12.5),
-                                            color: if sel { Color32::WHITE } else { theme::TEXT },
+                                            color: if sel { Color32::WHITE } else { theme::text() },
                                             ..Default::default()
                                         },
                                     );
@@ -4629,14 +4629,14 @@ impl Editor {
                                     0.0,
                                     egui::TextFormat {
                                         font_id: FontId::proportional(12.5),
-                                        color: if sel { Color32::WHITE } else { theme::TEXT },
+                                        color: if sel { Color32::WHITE } else { theme::text() },
                                         ..Default::default()
                                     },
                                 );
                                 if ui.selectable_label(sel, job).clicked() {
                                     self.mobile_ui.active_script = Some(r);
                                 }
-                                if icon_pill(ui, "x", 20.0, false, theme::TEXT_DIM, "Close Script").clicked() {
+                                if icon_pill(ui, "x", 20.0, false, theme::text_dim(), "Close Script").clicked() {
                                     close_one = Some(r);
                                 }
                             }
@@ -4681,7 +4681,7 @@ impl Editor {
                                     0.0,
                                     egui::TextFormat {
                                         font_id: FontId::proportional(12.5),
-                                        color: if sel { Color32::WHITE } else { theme::TEXT },
+                                        color: if sel { Color32::WHITE } else { theme::text() },
                                         ..Default::default()
                                     },
                                 );
@@ -4691,14 +4691,14 @@ impl Editor {
                                 0.0,
                                 egui::TextFormat {
                                     font_id: FontId::proportional(12.5),
-                                    color: if sel { Color32::WHITE } else { theme::TEXT },
+                                    color: if sel { Color32::WHITE } else { theme::text() },
                                     ..Default::default()
                                 },
                             );
                             if ui.selectable_label(sel, job).clicked() {
                                 self.mobile_ui.active_script = Some(r);
                             }
-                            if icon_pill(ui, "x", 20.0, false, theme::TEXT_DIM, "Close Script").clicked() {
+                            if icon_pill(ui, "x", 20.0, false, theme::text_dim(), "Close Script").clicked() {
                                 close_one = Some(r);
                             }
                         }
@@ -4783,11 +4783,11 @@ impl Editor {
             let p = ui.painter();
             p.rect_filled(r, CornerRadius::same(9), fill);
             let icon_r = Rect::from_center_size(Pos2::new(r.min.x + 17.0, r.center().y), Vec2::splat(16.0));
-            rustudio_engine::ti::paint(p, icon_r, icon, theme::TEXT);
+            rustudio_engine::ti::paint(p, icon_r, icon, theme::text());
             let font = FontId::proportional(13.0);
             let text_x = r.min.x + 31.0;
             let max_text_w = (r.max.x - text_x - 6.0).max(20.0);
-            let galley = p.layout_no_wrap(label.to_string(), font.clone(), theme::TEXT);
+            let galley = p.layout_no_wrap(label.to_string(), font.clone(), theme::text());
             let text = if galley.size().x <= max_text_w {
                 label.to_string()
             } else {
@@ -4795,7 +4795,7 @@ impl Editor {
                 while !s.is_empty() {
                     s.pop();
                     let cand = format!("{s}…");
-                    if p.layout_no_wrap(cand.clone(), font.clone(), theme::TEXT).size().x <= max_text_w {
+                    if p.layout_no_wrap(cand.clone(), font.clone(), theme::text()).size().x <= max_text_w {
                         break;
                     }
                 }
@@ -4806,7 +4806,7 @@ impl Editor {
                 Align2::LEFT_CENTER,
                 text,
                 font,
-                theme::TEXT,
+                theme::text(),
             );
             resp.clicked()
         };
@@ -4830,7 +4830,7 @@ impl Editor {
                 Align2::LEFT_CENTER,
                 label,
                 FontId::proportional(13.5),
-                theme::TEXT,
+                theme::text(),
             );
             let sw = Rect::from_center_size(Pos2::new(r.max.x - 28.0, r.center().y), Vec2::new(40.0, 22.0));
             let sw_fill = lerp_color(
@@ -4849,7 +4849,7 @@ impl Editor {
                 RichText::new(text)
                     .size(10.5)
                     .strong()
-                    .color(theme::TEXT_DIM),
+                    .color(theme::text_dim()),
             );
         };
 
@@ -4876,7 +4876,7 @@ impl Editor {
                             let (tr, _) = ui.allocate_exact_size(Vec2::new(title_w, 26.0), Sense::hover());
                             let font = FontId::proportional(13.5);
                             let p = ui.painter();
-                            let galley = p.layout_no_wrap(title_full.clone(), font.clone(), theme::TEXT);
+                            let galley = p.layout_no_wrap(title_full.clone(), font.clone(), theme::text());
                             let shown_title = if galley.size().x <= title_w {
                                 title_full
                             } else {
@@ -4884,7 +4884,7 @@ impl Editor {
                                 while !s.is_empty() {
                                     s.pop();
                                     let cand = format!("{s}…");
-                                    if p.layout_no_wrap(cand, font.clone(), theme::TEXT).size().x <= title_w {
+                                    if p.layout_no_wrap(cand, font.clone(), theme::text()).size().x <= title_w {
                                         break;
                                     }
                                 }
@@ -4895,10 +4895,10 @@ impl Editor {
                                 Align2::LEFT_CENTER,
                                 shown_title,
                                 font,
-                                theme::TEXT,
+                                theme::text(),
                             );
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                                if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                     close_header = true;
                                 }
                             });
@@ -4921,7 +4921,7 @@ impl Editor {
                                 // Gliding blue indicator pill
                                 let pill_x = bar_r.min.x + tab_pos_anim.clamp(0.0, 2.0) * (tab_w + tab_gap);
                                 let pill_r = Rect::from_min_size(Pos2::new(pill_x, bar_r.min.y), Vec2::new(tab_w, 28.0));
-                                ui.painter().rect_filled(pill_r, CornerRadius::same(8), theme::ACCENT);
+                                ui.painter().rect_filled(pill_r, CornerRadius::same(8), theme::accent());
                                 for (idx, (tab, label)) in [
                                     (MobileMenuTab::Place, "Place"),
                                     (MobileMenuTab::Controls, "Controls"),
@@ -4936,7 +4936,7 @@ impl Editor {
                                     );
                                     let resp = ui.interact(tr, ui.id().with(("mob_menu_tab", idx)), Sense::click());
                                     let dist = (tab_pos_anim - idx as f32).abs().clamp(0.0, 1.0);
-                                    let col = lerp_color(Color32::WHITE, theme::TEXT_DIM, dist);
+                                    let col = lerp_color(Color32::WHITE, theme::text_dim(), dist);
                                     ui.painter().text(
                                         tr.center(),
                                         Align2::CENTER_CENTER,
@@ -5089,7 +5089,7 @@ impl Editor {
                                                     RichText::new(lbl)
                                                         .size(11.5)
                                                         .strong()
-                                                        .color(if on { Color32::WHITE } else { theme::TEXT_DIM }),
+                                                        .color(if on { Color32::WHITE } else { theme::text_dim() }),
                                                 )
                                                 .fill(if on {
                                                     Color32::from_rgb(46, 184, 114)
@@ -5116,10 +5116,10 @@ impl Editor {
                                                     RichText::new(lbl)
                                                         .size(13.0)
                                                         .strong()
-                                                        .color(if sel { Color32::WHITE } else { theme::TEXT }),
+                                                        .color(if sel { Color32::WHITE } else { theme::text() }),
                                                 )
                                                 .fill(if sel {
-                                                    theme::ACCENT
+                                                    theme::accent()
                                                 } else {
                                                     Color32::from_rgba_unmultiplied(255, 255, 255, 11)
                                                 })
@@ -5167,10 +5167,10 @@ impl Editor {
                                                     RichText::new(lbl)
                                                         .size(12.5)
                                                         .strong()
-                                                        .color(if active { Color32::WHITE } else { theme::TEXT }),
+                                                        .color(if active { Color32::WHITE } else { theme::text() }),
                                                 )
                                                 .fill(if active {
-                                                    theme::ACCENT
+                                                    theme::accent()
                                                 } else {
                                                     Color32::from_rgba_unmultiplied(255, 255, 255, 11)
                                                 })
@@ -5197,10 +5197,10 @@ impl Editor {
                                                     RichText::new(lbl)
                                                         .size(12.0)
                                                         .strong()
-                                                        .color(if active { Color32::WHITE } else { theme::TEXT }),
+                                                        .color(if active { Color32::WHITE } else { theme::text() }),
                                                 )
                                                 .fill(if active {
-                                                    theme::ACCENT
+                                                    theme::accent()
                                                 } else {
                                                     Color32::from_rgba_unmultiplied(255, 255, 255, 11)
                                                 })
@@ -5237,10 +5237,10 @@ impl Editor {
                                                     RichText::new(lbl)
                                                         .size(12.0)
                                                         .strong()
-                                                        .color(if active { Color32::WHITE } else { theme::TEXT }),
+                                                        .color(if active { Color32::WHITE } else { theme::text() }),
                                                 )
                                                 .fill(if active {
-                                                    theme::ACCENT
+                                                    theme::accent()
                                                 } else {
                                                     Color32::from_rgba_unmultiplied(255, 255, 255, 11)
                                                 })
@@ -5291,7 +5291,7 @@ impl Editor {
                                         ui.horizontal(|ui| {
                                             ui.spacing_mut().item_spacing.x = 6.0;
                                             let step_btn = |lbl: &str| {
-                                                egui::Button::new(RichText::new(lbl).size(16.0).strong().color(theme::TEXT))
+                                                egui::Button::new(RichText::new(lbl).size(16.0).strong().color(theme::text()))
                                                     .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                                                     .corner_radius(CornerRadius::same(8))
                                             };
@@ -5308,14 +5308,14 @@ impl Editor {
                                                 Align2::CENTER_CENTER,
                                                 format!("{:.0}%", self.ui.zoom * 100.0),
                                                 FontId::proportional(13.5),
-                                                theme::TEXT,
+                                                theme::text(),
                                             );
                                             if ui.add_sized([44.0, 30.0], step_btn("+")).clicked() {
                                                 android_bridge::haptic(HapticKind::Tick);
                                                 self.ui.zoom = (self.ui.zoom + 0.08).clamp(0.60, 1.50);
                                             }
                                             if show_reset {
-                                                let rbtn = egui::Button::new(RichText::new("Reset").size(12.5).color(theme::TEXT))
+                                                let rbtn = egui::Button::new(RichText::new("Reset").size(12.5).color(theme::text()))
                                                     .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                                                     .corner_radius(CornerRadius::same(8));
                                                 if ui.add_sized([56.0, 30.0], rbtn).clicked() {
@@ -5349,7 +5349,7 @@ impl Editor {
                                             }
                                             ui.add_space(3.0);
                                             ui.horizontal(|ui| {
-                                                ui.label(RichText::new("Tag").size(12.0).color(theme::TEXT_DIM));
+                                                ui.label(RichText::new("Tag").size(12.0).color(theme::text_dim()));
                                                 let te = ui.add(
                                                     egui::TextEdit::singleline(&mut self.ui.debug_report.tag)
                                                         .desired_width((inner_w - 38.0).max(110.0))
@@ -5367,7 +5367,7 @@ impl Editor {
                                             if dbg_on && !sid.is_empty() {
                                                 ui.add_space(3.0);
                                                 ui.horizontal(|ui| {
-                                                    ui.label(RichText::new("Session ID:").size(12.0).color(theme::TEXT_DIM));
+                                                    ui.label(RichText::new("Session ID:").size(12.0).color(theme::text_dim()));
                                                     ui.label(
                                                         RichText::new(&sid)
                                                             .monospace()
@@ -5388,14 +5388,14 @@ impl Editor {
                                             let btn_w = ((inner_w - 6.0) / 2.0).floor().max(96.0);
                                             ui.horizontal(|ui| {
                                                 ui.spacing_mut().item_spacing.x = 6.0;
-                                                let copy_logs_btn = egui::Button::new(RichText::new("Copy Logs").size(12.0).color(theme::TEXT))
+                                                let copy_logs_btn = egui::Button::new(RichText::new("Copy Logs").size(12.0).color(theme::text()))
                                                     .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                                                     .corner_radius(CornerRadius::same(8));
                                                 if ui.add_sized([btn_w, 30.0], copy_logs_btn).clicked() {
                                                     android_bridge::haptic(HapticKind::Tick);
                                                     crate::debug_report::web_copy_logs();
                                                 }
-                                                let flush_btn = egui::Button::new(RichText::new("Send Snapshot").size(12.0).color(theme::TEXT))
+                                                let flush_btn = egui::Button::new(RichText::new("Send Snapshot").size(12.0).color(theme::text()))
                                                     .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                                                     .corner_radius(CornerRadius::same(8))
                                                     .min_size(Vec2::new(btn_w, 30.0));
@@ -5478,7 +5478,7 @@ impl Editor {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Insert Object").size(13.0).strong());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if icon_pill(ui, "x", 26.0, false, theme::TEXT, "Close").clicked() {
+                                if icon_pill(ui, "x", 26.0, false, theme::text(), "Close").clicked() {
                                     self.mobile_ui.insert_open = false;
                                 }
                             });
@@ -5502,7 +5502,7 @@ impl Editor {
                             .spacing(Vec2::new(6.0, 6.0))
                             .show(ui, |ui| {
                                 for (idx, (label, cls)) in items.iter().enumerate() {
-                                    let b = egui::Button::new(RichText::new(*label).size(12.5).color(theme::TEXT))
+                                    let b = egui::Button::new(RichText::new(*label).size(12.5).color(theme::text()))
                                         .fill(Color32::from_rgba_unmultiplied(255, 255, 255, 14))
                                         .corner_radius(8.0);
                                     if ui.add_sized([104.0, 32.0], b).clicked() {

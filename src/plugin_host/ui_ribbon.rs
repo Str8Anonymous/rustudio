@@ -759,7 +759,7 @@ impl Editor {
         let painter = ui.painter_at(strip);
         for d in dividers {
             let r = Rect::from_min_size(egui::pos2(ox + d, strip.min.y + 4.0), Vec2::new(1.0, STRIP_H - 6.0));
-            painter.rect_filled(r, 0.0, theme::DIVIDER);
+            painter.rect_filled(r, 0.0, theme::divider());
         }
         self.plugin_bar.rects.clear();
         let ctx = ui.ctx().clone();
@@ -778,16 +778,16 @@ impl Editor {
             if b.active {
                 painter.rect_filled(boxr, 4.0, ACTIVE_BOX);
             } else if usable && resp.hovered() {
-                painter.rect_filled(boxr, 4.0, theme::HOVER_BG);
+                painter.rect_filled(boxr, 4.0, theme::hover_bg());
             }
             let dim = |c: Color32| if usable { c } else { c.gamma_multiply(0.45) };
-            self.paint_plugin_icon(&ctx, &painter, boxr, &b.icon, dim(Color32::WHITE), dim(theme::TEXT));
+            self.paint_plugin_icon(&ctx, &painter, boxr, &b.icon, dim(Color32::WHITE), dim(theme::text()));
             painter.text(
                 egui::pos2(cell.center().x, strip.min.y + 1.0 + BOX + 9.0),
                 egui::Align2::CENTER_CENTER,
                 label,
                 font.clone(),
-                dim(theme::TEXT),
+                dim(theme::text()),
             );
             if resp.hovered() {
                 self.plugin_tooltip(&ctx, cell, strip.max.y, b);
@@ -851,9 +851,9 @@ impl Editor {
             .show(ctx, |ui| {
                 egui::Frame::new().fill(TIP_BG).corner_radius(3.0).inner_margin(egui::Margin::symmetric(9, 6)).show(ui, |ui| {
                     ui.set_min_width(134.0);
-                    ui.label(egui::RichText::new(&b.label).strong().size(12.5).color(theme::TEXT));
+                    ui.label(egui::RichText::new(&b.label).strong().size(12.5).color(theme::text()));
                     if !b.tooltip.is_empty() {
-                        ui.label(egui::RichText::new(&b.tooltip).size(12.0).color(theme::TEXT));
+                        ui.label(egui::RichText::new(&b.tooltip).size(12.0).color(theme::text()));
                     }
                 });
             });

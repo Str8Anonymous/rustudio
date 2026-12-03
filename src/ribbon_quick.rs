@@ -113,7 +113,7 @@ impl Editor {
                         let img_r = Rect::from_min_size(r.min, Vec2::splat(TILE));
                         let p = ui.painter();
                         if t.hovered() {
-                            p.rect_filled(r.expand(2.0), 2.0, theme::HOVER_BG);
+                            p.rect_filled(r.expand(2.0), 2.0, theme::hover_bg());
                         }
                         match thumb(&ctx, *n, use2022) {
                             Some(tex) => {
@@ -132,9 +132,9 @@ impl Editor {
                         if cur == Some(*n) {
                             p.rect_stroke(img_r, 0.0, Stroke::new(2.0, Color32::from_rgb(0, 162, 255)), egui::StrokeKind::Inside);
                         }
-                        let label = ui.painter().layout(name.clone(), FontId::proportional(10.5), theme::TEXT, TILE + 6.0);
+                        let label = ui.painter().layout(name.clone(), FontId::proportional(10.5), theme::text(), TILE + 6.0);
                         let lp = egui::pos2(r.center().x - label.size().x / 2.0, img_r.max.y + 2.0);
-                        ui.painter().with_clip_rect(r.expand2(Vec2::new(2.0, 0.0))).galley(lp, label, theme::TEXT);
+                        ui.painter().with_clip_rect(r.expand2(Vec2::new(2.0, 0.0))).galley(lp, label, theme::text());
                         if t.clicked() {
                             picked = Some(*n);
                         }

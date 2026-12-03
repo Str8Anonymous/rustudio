@@ -70,7 +70,12 @@ pub enum OptKind {
         log: bool,
     },
     Path,
+    /// Dynamic list of UI themes discovered from built-in and installed addons.
+    UiTheme,
 }
+
+/// Default UI theme addon id (`rustudio.studio-dark`).
+pub const DEFAULT_UI_THEME: &str = "rustudio.studio-dark";
 
 pub struct Opt {
     pub key: &'static str,
@@ -430,6 +435,14 @@ pub const OPTS: &[Opt] = &[
         desc: "Use rustudio's native Animation Editor or Roblox's built-in AnimationClipEditor plugin. Applies when opening a place or restarting.",
         env: "RUSTUDIO_BUILTIN_ANIMATION_EDITOR",
         kind: OptKind::Choice(TOOL_IMPLS),
+    },
+    Opt {
+        key: "addon_ui_theme",
+        cat: "Addons",
+        label: "UI theme",
+        desc: "Color theme for rustudio's editor UI (built-in or from an installed addon). Applies immediately.",
+        env: "RUSTUDIO_UI_THEME",
+        kind: OptKind::UiTheme,
     },
     Opt {
         key: "project_any_path",
@@ -1011,6 +1024,7 @@ pub fn restart_pending(o: &Opt) -> bool {
         Shown::Choice(n) => n.to_string(),
         Shown::Float(f) => format_float(f),
         Shown::Path(p) => p,
+        Shown::Text(t) => t,
     };
     let mut first = FIRST_SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     let first = first.get_or_insert_with(Default::default).entry(o.key).or_insert_with(|| now.clone());
@@ -1023,6 +1037,7 @@ pub enum Shown {
     Choice(usize),
     Float(f32),
     Path(String),
+    Text(String),
 }
 
 static WEAK_GPU: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1079,6 +1094,7 @@ pub fn shown(o: &Opt) -> Shown {
         "builtin_rig_builder" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::RigBuilder) == ToolImpl::Roblox)),
         "builtin_material_picker" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::MaterialPicker) == ToolImpl::Roblox)),
         "builtin_animation_editor" => Shown::Choice(usize::from(builtin_tool_impl(BuiltinTool::AnimationEditor) == ToolImpl::Roblox)),
+        "addon_ui_theme" => Shown::Text(addon_ui_theme()),
         "project_any_path" => Shown::Bool(project_any_path()),
         "classic_death_sound" => Shown::Bool(classic_death_sound_fetch()),
         "debug_logging" => Shown::Bool(debug_logging()),
@@ -1161,6 +1177,31 @@ pub fn set_choice(key: &str, v: &str, default: &str) {
 pub fn set_path(key: &str, v: &str) {
     let t = v.trim();
     set(key, (!t.is_empty()).then(|| Value::String(t.to_string())));
+}
+
+/// Active UI theme addon id (`RUSTUDIO_UI_THEME` > saved `addon_ui_theme` > `"rustudio.studio-dark"`).
+pub fn resolve_ui_theme(env: Option<&str>, saved: Option<&Value>) -> String {
+    if let Some(raw) = env.map(str::trim).filter(|s| !s.is_empty()) {
+        return raw.to_string();
+    }
+    if let Some(s) = saved.and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        return s.to_string();
+    }
+    DEFAULT_UI_THEME.to_string()
+}
+
+/// Active UI theme addon id (`RUSTUDIO_UI_THEME`, then saved, then `"rustudio.studio-dark"`).
+pub fn addon_ui_theme() -> String {
+    resolve_ui_theme(env("RUSTUDIO_UI_THEME").as_deref(), saved("addon_ui_theme").as_ref())
+}
+
+/// Persists the chosen UI theme id (removing the key when reset to `"rustudio.studio-dark"`).
+pub fn set_addon_ui_theme(id: &str) {
+    let t = id.trim();
+    set(
+        "addon_ui_theme",
+        (!t.is_empty() && t != DEFAULT_UI_THEME).then(|| Value::String(t.to_string())),
+    );
 }
 
 static MOBILE_UI_OVERRIDE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0); // 0=unset, 1=false, 2=true
@@ -1416,5 +1457,26 @@ mod tests {
         assert_eq!(saved("play_mouse_sensitivity"), Some(json!(0.35)));
         set_float("play_mouse_sensitivity", 1.0, 1.0, 0.01, 10.0);
         assert_eq!(saved("play_mouse_sensitivity"), None);
+    }
+
+    #[test]
+    fn addon_ui_theme_resolves_and_saves() {
+        assert_eq!(resolve_ui_theme(None, None), DEFAULT_UI_THEME);
+        assert_eq!(
+            resolve_ui_theme(None, Some(&json!("rustudio.studio-light"))),
+            "rustudio.studio-light"
+        );
+        assert_eq!(
+            resolve_ui_theme(Some("rustudio.high-contrast"), Some(&json!("rustudio.studio-light"))),
+            "rustudio.high-contrast"
+        );
+        assert_eq!(
+            resolve_ui_theme(Some("  "), Some(&json!("rustudio.studio-light"))),
+            "rustudio.studio-light"
+        );
+        set_addon_ui_theme("rustudio.studio-light");
+        assert_eq!(saved("addon_ui_theme"), Some(json!("rustudio.studio-light")));
+        set_addon_ui_theme(DEFAULT_UI_THEME);
+        assert_eq!(saved("addon_ui_theme"), None);
     }
 }

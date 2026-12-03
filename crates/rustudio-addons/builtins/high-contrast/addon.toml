@@ -1,0 +1,11 @@
+schema = 1
+id = "rustudio.high-contrast"
+name = "High Contrast"
+version = "1.0.0"
+author = "RusTudio"
+description = "Accessible high-contrast dark theme with sharp borders and bright text."
+min_rustudio = "0.8.0"
+platforms = ["desktop", "web"]
+
+[contributes]
+ui_themes = ["themes/high-contrast.toml"]

@@ -463,7 +463,7 @@ impl Editor {
                 });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let more = ui.add(egui::Button::new(String::default()).min_size(Vec2::new(24.0, 20.0))).on_hover_text("Output Settings");
-                rustudio_engine::ti::paint(ui.painter(), more.rect.shrink(2.0), "settings", theme::TEXT);
+                rustudio_engine::ti::paint(ui.painter(), more.rect.shrink(2.0), "settings", theme::text());
                 egui::Popup::menu(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.checkbox(&mut st.show_timestamp, "Show Timestamp");
                     ui.checkbox(&mut st.show_context, "Show Context");
@@ -481,7 +481,7 @@ impl Editor {
                     }
                 });
                 let clear = ui.add(egui::Button::new(String::default()).min_size(Vec2::new(24.0, 20.0))).on_hover_text("Clear Output");
-                rustudio_engine::ti::paint(ui.painter(), clear.rect.shrink(2.0), "trash", theme::TEXT);
+                rustudio_engine::ti::paint(ui.painter(), clear.rect.shrink(2.0), "trash", theme::text());
                 if clear.clicked() {
                     self.game.log.clear();
                     st.log_cleared();

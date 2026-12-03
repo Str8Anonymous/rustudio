@@ -2395,7 +2395,7 @@ impl Editor {
                 .show(ctx, |ui| {
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
                     child.set_clip_rect(rect);
-                    child.painter().rect_filled(rect, 0.0, rustudio_engine::theme::BG);
+                    child.painter().rect_filled(rect, 0.0, rustudio_engine::theme::bg());
                     self.plugin_widget_ui(&mut child, i as u32);
                 });
         }

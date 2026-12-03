@@ -866,9 +866,9 @@ impl Editor {
         };
         // Preview: a marker at the drop point (and the face for decals).
         let painter = ui.painter_at(rect);
-        painter.circle_stroke(p, 10.0, egui::Stroke::new(2.0, rustudio_engine::theme::SELECT));
+        painter.circle_stroke(p, 10.0, egui::Stroke::new(2.0, rustudio_engine::theme::select()));
         if let Some(a) = self.toolbox.asset(payload.0) {
-            painter.text(p + egui::vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, &a.name, egui::FontId::proportional(12.0), rustudio_engine::theme::TEXT);
+            painter.text(p + egui::vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, &a.name, egui::FontId::proportional(12.0), rustudio_engine::theme::text());
         }
         let released = ui.ctx().input(|i| i.pointer.any_released() || !i.pointer.primary_down());
         if released || resp.dnd_release_payload::<ToolboxDrag>().is_some() {
@@ -993,10 +993,10 @@ impl Editor {
                     live.last_target = Some(target);
                 }
                 let painter = ui.painter_at(rect);
-                painter.circle_stroke(p, 10.0, egui::Stroke::new(2.0, rustudio_engine::theme::SELECT));
+                painter.circle_stroke(p, 10.0, egui::Stroke::new(2.0, rustudio_engine::theme::select()));
                 if let Some(a) = self.toolbox.asset(d.id) {
                     let text = if a.name.is_empty() { format!("Asset {}", d.id) } else { a.name.clone() };
-                    painter.text(p + egui::vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::proportional(12.0), rustudio_engine::theme::TEXT);
+                    painter.text(p + egui::vec2(14.0, -8.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::proportional(12.0), rustudio_engine::theme::text());
                 }
             }
             self.toolbox_dragger_move(rect, p);

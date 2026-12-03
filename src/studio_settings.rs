@@ -617,6 +617,8 @@ pub struct Dialog {
     pub reveal: Option<usize>,
     /// Set by the Diagnostics section's "Send Debug Report…" button.
     pub open_debug_report_requested: bool,
+    /// Set by the Addons section's "Manage Addons…" button.
+    pub open_manage_addons_requested: bool,
     #[cfg(target_arch = "wasm32")]
     web_debug_tag: Option<String>,
     #[cfg(target_arch = "wasm32")]
@@ -1293,6 +1295,63 @@ impl Dialog {
                         rs::set_choice(o.key, items[n].0, items[0].0);
                     }
                 }
+                (OptKind::UiTheme, Shown::Text(current_id)) => {
+                    let choices = crate::addons::ui_theme_choices();
+                    let label = choices
+                        .iter()
+                        .find(|(id, _, _)| *id == current_id)
+                        .map(|(_, name, app)| format!("{name} ({})", app.label()))
+                        .unwrap_or_else(|| current_id.clone());
+                    p.text(Pos2::new(vx + 3.0, top.center().y), egui::Align2::LEFT_CENTER, label, font.clone(), tc);
+                    let arrow = Rect::from_min_max(
+                        Pos2::new(top.max.x - 20.0, top.min.y + 1.0),
+                        Pos2::new(top.max.x - 2.0, top.max.y - 2.0),
+                    );
+                    rustudio_engine::ti::paint(
+                        &p,
+                        arrow.shrink(3.0),
+                        "caret-down-filled",
+                        if disabled { c::TEXT_DIM } else { tc },
+                    );
+                    let id = egui::Id::new(("rustudio_option_ui_theme", i));
+                    if vresp.clicked() && !disabled {
+                        egui::Popup::open_id(ui.ctx(), id);
+                    }
+                    let width = vr.width().clamp(160.0, 320.0);
+                    let mut picked: Option<String> = None;
+                    egui::Popup::new(id, ui.ctx().clone(), egui::PopupAnchor::Position(vr.left_bottom()), ui.layer_id())
+                        .kind(egui::PopupKind::Menu)
+                        .open_memory(None)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+                        .width(width)
+                        .frame(egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(2)).corner_radius(0))
+                        .show(|ui| {
+                            ui.set_width(width - 4.0);
+                            ui.spacing_mut().item_spacing = Vec2::ZERO;
+                            for (tid, name, app) in &choices {
+                                let sel = *tid == current_id;
+                                let (ir, iresp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 19.0), Sense::click());
+                                if sel || iresp.hovered() {
+                                    ui.painter().rect_filled(ir, 0.0, if sel { c::LIST_SEL } else { c::LIST_HOVER });
+                                }
+                                let item_label = format!("{name} ({})", app.label());
+                                ui.painter().text(
+                                    Pos2::new(ir.min.x + 6.0, ir.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    item_label,
+                                    FontId::proportional(FONT),
+                                    c::TEXT,
+                                );
+                                if iresp.clicked() {
+                                    picked = Some(tid.clone());
+                                }
+                            }
+                        });
+                    if let Some(tid) = picked {
+                        crate::addons::select_ui_theme(&tid);
+                        ui.ctx().request_repaint();
+                    }
+                }
                 (OptKind::Path, Shown::Path(path)) => {
                     // Index past DEFS so it never shares Studio's rows' edit state.
                     let ei = DEFS.len() + i;
@@ -1330,10 +1389,34 @@ impl Dialog {
                 }
                 _ => {}
             }
+            if o.key == "addon_ui_theme" {
+                self.addons_extras(ui, w);
+            }
             if o.key == "debug_logging" {
                 self.debug_logging_extras(ui, w);
             }
         }
+    }
+
+    fn addons_extras(&mut self, ui: &mut egui::Ui, w: f32) {
+        let frame = egui::Frame::new()
+            .fill(c::ROW)
+            .corner_radius(0)
+            .inner_margin(egui::Margin { left: 22, right: 10, top: 6, bottom: 8 });
+        frame.show(ui, |ui| {
+            ui.set_width((w - 32.0).max(160.0));
+            ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+            ui.horizontal(|ui| {
+                if ui.small_button("Manage Addons…").clicked() {
+                    self.open_manage_addons_requested = true;
+                }
+                ui.label(
+                    egui::RichText::new("Browse built-in and installed theme addons, reload, or inspect diagnostics")
+                        .size(DESC_FONT)
+                        .color(c::TEXT_DIM),
+                );
+            });
+        });
     }
 
     fn debug_logging_extras(&mut self, ui: &mut egui::Ui, w: f32) {

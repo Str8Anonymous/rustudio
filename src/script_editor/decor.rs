@@ -459,10 +459,10 @@ pub fn paint_overview_ruler(
     let id = ui.id().with("script_overview_ruler");
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, 0.0, theme::PANEL_DARK);
+    p.rect_filled(rect, 0.0, theme::panel_dark());
     p.line_segment(
         [Pos2::new(rect.min.x + 0.5, rect.min.y), Pos2::new(rect.min.x + 0.5, rect.max.y)],
-        Stroke::new(1.0, theme::DIVIDER),
+        Stroke::new(1.0, theme::divider()),
     );
 
     let track_h = rect.height().max(1.0);
@@ -527,7 +527,7 @@ pub fn paint_overview_ruler(
         p.rect_filled(
             Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(rect.width() - 3.0, 3.0)),
             0.5,
-            theme::WARN,
+            theme::warn(),
         );
     }
     // Error markers (on top)
@@ -536,7 +536,7 @@ pub fn paint_overview_ruler(
         p.rect_filled(
             Rect::from_min_size(Pos2::new(rect.min.x + 2.0, y), Vec2::new(rect.width() - 3.0, 3.0)),
             0.5,
-            theme::ERROR,
+            theme::error(),
         );
     }
     // Current caret line marker
@@ -584,23 +584,23 @@ pub fn paint_overview_ruler(
 /// Clean `char_builder`-style toggle pill for Find bar (`Aa`, `ab`, `.*`).
 fn toggle_chip(ui: &mut egui::Ui, label: &str, active: &mut bool, tip: &str) -> bool {
     let font = FontId::monospace(11.0);
-    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font.clone(), theme::TEXT).size().x);
+    let tw = ui.fonts_mut(|f| f.layout_no_wrap(label.into(), font.clone(), theme::text()).size().x);
     let (r, resp) = ui.allocate_exact_size(Vec2::new((tw + 10.0).max(22.0), 20.0), Sense::click());
     let p = ui.painter();
     if *active {
-        p.rect_filled(r, 4.0, theme::ACCENT);
+        p.rect_filled(r, 4.0, theme::accent());
     } else if resp.hovered() {
-        p.rect_filled(r, 4.0, theme::HOVER_BG);
+        p.rect_filled(r, 4.0, theme::hover_bg());
     } else {
-        p.rect_filled(r, 4.0, theme::PANEL);
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::DIVIDER), StrokeKind::Inside);
+        p.rect_filled(r, 4.0, theme::panel());
+        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::divider()), StrokeKind::Inside);
     }
     p.text(
         r.center(),
         Align2::CENTER_CENTER,
         label,
         font,
-        if *active { Color32::WHITE } else { theme::TEXT_DIM },
+        if *active { Color32::WHITE } else { theme::text_dim() },
     );
     let clicked = resp.on_hover_text(tip).clicked();
     if clicked {
@@ -614,12 +614,12 @@ pub fn crisp_icon_btn(ui: &mut egui::Ui, icon: &str, active: bool, tip: &str) ->
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
     let p = ui.painter();
     if active {
-        p.rect_filled(r, 4.0, theme::ACTIVE_TAB);
-        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
+        p.rect_filled(r, 4.0, theme::active_tab());
+        p.rect_stroke(r, 4.0, Stroke::new(1.0, theme::accent()), StrokeKind::Inside);
     } else if resp.hovered() {
-        p.rect_filled(r, 4.0, theme::HOVER_BG);
+        p.rect_filled(r, 4.0, theme::hover_bg());
     }
-    let col = if active || resp.hovered() { Color32::WHITE } else { theme::TEXT_DIM };
+    let col = if active || resp.hovered() { Color32::WHITE } else { theme::text_dim() };
     ti::paint(p, Rect::from_center_size(r.center(), Vec2::splat(13.5)), icon, col);
     resp.on_hover_text(tip).clicked()
 }
@@ -640,8 +640,8 @@ pub fn draw_find_bar(
 ) -> FindAction {
     let mut act = FindAction::None;
     egui::Frame::NONE
-        .fill(theme::PANEL)
-        .stroke(Stroke::new(1.0, theme::DIVIDER))
+        .fill(theme::panel())
+        .stroke(Stroke::new(1.0, theme::divider()))
         .corner_radius(6.0)
         .shadow(egui::epaint::Shadow {
             offset: [0, 4],
@@ -663,8 +663,8 @@ pub fn draw_find_bar(
                 }
                 let qid = id_salt.with("find_query");
                 let resp = egui::Frame::NONE
-                    .fill(theme::PANEL_DARK)
-                    .stroke(Stroke::new(1.0, theme::DIVIDER))
+                    .fill(theme::panel_dark())
+                    .stroke(Stroke::new(1.0, theme::divider()))
                     .corner_radius(4.0)
                     .inner_margin(egui::Margin::symmetric(6, 3))
                     .show(ui, |ui| {
@@ -702,7 +702,7 @@ pub fn draw_find_bar(
                     ui.label(
                         egui::RichText::new(count_label)
                             .size(11.0)
-                            .color(if matches.is_empty() { theme::ERROR } else { theme::TEXT_DIM }),
+                            .color(if matches.is_empty() { theme::error() } else { theme::text_dim() }),
                     );
                 }
 
@@ -733,8 +733,8 @@ pub fn draw_find_bar(
                 ui.horizontal(|ui| {
                     ui.add_space(26.0);
                     egui::Frame::NONE
-                        .fill(theme::PANEL_DARK)
-                        .stroke(Stroke::new(1.0, theme::DIVIDER))
+                        .fill(theme::panel_dark())
+                        .stroke(Stroke::new(1.0, theme::divider()))
                         .corner_radius(4.0)
                         .inner_margin(egui::Margin::symmetric(6, 3))
                         .show(ui, |ui| {
@@ -773,8 +773,8 @@ pub fn draw_goto_line_bar(
 ) -> Option<usize> {
     let mut target = None;
     egui::Frame::NONE
-        .fill(theme::PANEL_DARK)
-        .stroke(Stroke::new(1.0, theme::DIVIDER))
+        .fill(theme::panel_dark())
+        .stroke(Stroke::new(1.0, theme::divider()))
         .corner_radius(6.0)
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
@@ -782,7 +782,7 @@ pub fn draw_goto_line_bar(
                 ui.label(
                     egui::RichText::new(format!("Go to line (1–{total_lines}):"))
                         .size(11.5)
-                        .color(theme::TEXT_DIM),
+                        .color(theme::text_dim()),
                 );
                 let resp = ui.add(
                     egui::TextEdit::singleline(&mut goto.input)
@@ -818,8 +818,8 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
         .interactable(false)
         .show(ctx, |ui| {
             egui::Frame::NONE
-                .fill(theme::PANEL_DARK)
-                .stroke(Stroke::new(1.0, theme::DIVIDER))
+                .fill(theme::panel_dark())
+                .stroke(Stroke::new(1.0, theme::divider()))
                 .corner_radius(5.0)
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
@@ -829,11 +829,11 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
                             egui::RichText::new(format!("{}(", sig.callee))
                                 .monospace()
                                 .size(11.5)
-                                .color(theme::TEXT),
+                                .color(theme::text()),
                         );
                         for (idx, param) in sig.params.iter().enumerate() {
                             if idx > 0 {
-                                ui.label(egui::RichText::new(", ").monospace().size(11.5).color(theme::TEXT_DIM));
+                                ui.label(egui::RichText::new(", ").monospace().size(11.5).color(theme::text_dim()));
                             }
                             let active = idx == sig.active_param
                                 || (sig.active_param >= sig.params.len()
@@ -843,7 +843,7 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
                             if active {
                                 rt = rt.strong().color(Color32::from_rgb(130, 195, 255));
                             } else {
-                                rt = rt.color(theme::TEXT_DIM);
+                                rt = rt.color(theme::text_dim());
                             }
                             ui.label(rt);
                         }
@@ -851,7 +851,7 @@ pub fn paint_signature_popup(ctx: &egui::Context, caret_rect: Rect, sig: &Signat
                             Some(r) => format!(") -> {r}"),
                             None => ")".into(),
                         };
-                        ui.label(egui::RichText::new(tail).monospace().size(11.5).color(theme::TEXT));
+                        ui.label(egui::RichText::new(tail).monospace().size(11.5).color(theme::text()));
                     });
                 });
         });
@@ -874,22 +874,22 @@ pub fn paint_hover_card(
         .interactable(false)
         .show(ctx, |ui| {
             egui::Frame::NONE
-                .fill(theme::PANEL_DARK)
-                .stroke(Stroke::new(1.0, theme::DIVIDER))
+                .fill(theme::panel_dark())
+                .stroke(Stroke::new(1.0, theme::divider()))
                 .corner_radius(6.0)
                 .inner_margin(egui::Margin::symmetric(10, 7))
                 .show(ui, |ui| {
                     ui.set_max_width(440.0);
                     if let Some(h) = hover {
-                        ui.label(egui::RichText::new(&h.title).monospace().size(12.0).color(theme::TEXT));
+                        ui.label(egui::RichText::new(&h.title).monospace().size(12.0).color(theme::text()));
                         if let Some(det) = &h.detail {
-                            ui.label(egui::RichText::new(det).size(11.0).color(theme::TEXT_DIM));
+                            ui.label(egui::RichText::new(det).size(11.0).color(theme::text_dim()));
                         }
                         if h.goto.is_some() {
                             ui.label(
                                 egui::RichText::new("Ctrl+Click or F12 to go to definition")
                                     .size(10.5)
-                                    .color(theme::TEXT_DIM),
+                                    .color(theme::text_dim()),
                             );
                         }
                     }
@@ -900,8 +900,8 @@ pub fn paint_hover_card(
                     }
                     for d in diags {
                         let (icon, col) = match d.severity {
-                            DiagSeverity::Error => ("✖", theme::ERROR),
-                            DiagSeverity::Warning => ("⚠", theme::WARN),
+                            DiagSeverity::Error => ("✖", theme::error()),
+                            DiagSeverity::Warning => ("⚠", theme::warn()),
                         };
                         ui.label(
                             egui::RichText::new(format!("{icon} {}", d.message))
@@ -927,8 +927,8 @@ pub fn draw_global_find_window(
     let mut open = state.open;
     let mut esc_close = false;
     let frame = egui::Frame::window(&ctx.global_style())
-        .fill(theme::PANEL)
-        .stroke(Stroke::new(1.0, theme::DIVIDER))
+        .fill(theme::panel())
+        .stroke(Stroke::new(1.0, theme::divider()))
         .corner_radius(6.0)
         .inner_margin(egui::Margin::same(12));
     let screen = ctx.content_rect();
@@ -951,8 +951,8 @@ pub fn draw_global_find_window(
             ui.horizontal(|ui| {
                 let input_w = (ui.available_width() - 68.0).max(140.0);
                 let resp = egui::Frame::NONE
-                    .fill(theme::PANEL_DARK)
-                    .stroke(Stroke::new(1.0, theme::DIVIDER))
+                    .fill(theme::panel_dark())
+                    .stroke(Stroke::new(1.0, theme::divider()))
                     .corner_radius(4.0)
                     .inner_margin(egui::Margin::symmetric(8, 4))
                     .show(ui, |ui| {
@@ -985,7 +985,7 @@ pub fn draw_global_find_window(
             } else {
                 format!("{} match{} across scripts", state.hits.len(), if state.hits.len() == 1 { "" } else { "es" })
             };
-            ui.label(egui::RichText::new(status).size(11.5).color(theme::TEXT_DIM));
+            ui.label(egui::RichText::new(status).size(11.5).color(theme::text_dim()));
             ui.add_space(4.0);
             ui.separator();
 
@@ -998,13 +998,13 @@ pub fn draw_global_find_window(
                             if !last_path.is_empty() {
                                 ui.add_space(4.0);
                             }
-                            ui.label(egui::RichText::new(&hit.script_path).size(12.0).strong().color(theme::TEXT));
+                            ui.label(egui::RichText::new(&hit.script_path).size(12.0).strong().color(theme::text()));
                             last_path = hit.script_path.clone();
                         }
                         let row_w = ui.available_width();
                         let (r, resp) = ui.allocate_exact_size(Vec2::new(row_w, 22.0), Sense::click());
                         if resp.hovered() {
-                            ui.painter().rect_filled(r, 4.0, theme::HOVER_BG);
+                            ui.painter().rect_filled(r, 4.0, theme::hover_bg());
                         }
                         let line_tag = format!("{:>4}", hit.line);
                         ui.painter().text(
@@ -1012,14 +1012,14 @@ pub fn draw_global_find_window(
                             Align2::LEFT_CENTER,
                             &line_tag,
                             FontId::monospace(11.0),
-                            theme::TEXT_DIM,
+                            theme::text_dim(),
                         );
                         ui.painter().text(
                             Pos2::new(r.min.x + 42.0, r.center().y),
                             Align2::LEFT_CENTER,
                             &hit.preview,
                             FontId::monospace(11.5),
-                            theme::TEXT,
+                            theme::text(),
                         );
                         if resp.clicked() {
                             jump = Some((hit.script_ref, hit.line));

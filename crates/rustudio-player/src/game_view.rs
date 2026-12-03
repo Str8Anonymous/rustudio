@@ -2669,13 +2669,13 @@ impl Game {
                 self.viewport_drawn = true;
             }
             None => {
-                painter.rect_filled(rect, 0.0, theme::BG);
+                painter.rect_filled(rect, 0.0, theme::bg());
                 painter.text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     "3D viewport unavailable (no wgpu device)",
                     egui::FontId::proportional(16.0),
-                    theme::TEXT_DIM,
+                    theme::text_dim(),
                 );
             }
         }

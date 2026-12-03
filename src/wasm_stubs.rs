@@ -3309,7 +3309,7 @@ impl Editor {
                         "Team Create is on for this experience. Reopen the live session to merge current changes.",
                     )
                     .small()
-                    .color(rustudio_engine::theme::WARN),
+                    .color(rustudio_engine::theme::warn()),
                 );
             }
             ui.horizontal(|ui| {
@@ -3492,7 +3492,7 @@ impl Editor {
         let mut disconnect = false;
         ui.horizontal(|ui| {
             let dot = if live.sync_failed || unsynced > 0 {
-                rustudio_engine::theme::WARN
+                rustudio_engine::theme::warn()
             } else {
                 egui::Color32::from_rgb(76, 195, 114)
             };
@@ -3501,14 +3501,14 @@ impl Editor {
                 ui.label(
                     egui::RichText::new(format!("{collab_count} online"))
                         .small()
-                        .color(rustudio_engine::theme::TEXT_DIM),
+                        .color(rustudio_engine::theme::text_dim()),
                 );
             }
             if draft_count > 0 {
                 ui.label(
                     egui::RichText::new(format!("{draft_count} draft(s)"))
                         .small()
-                        .color(rustudio_engine::theme::WARN),
+                        .color(rustudio_engine::theme::warn()),
                 );
             }
             if ui.small_button("Disconnect").clicked() {
@@ -3627,22 +3627,22 @@ impl Editor {
         let server = live.drafts.source(id).unwrap_or("").to_string();
         let mut action = 0;
         egui::Frame::NONE
-            .fill(rustudio_engine::theme::PANEL_DARK)
+            .fill(rustudio_engine::theme::panel_dark())
             .stroke(egui::Stroke::new(
                 1.0,
                 if conflict {
-                    rustudio_engine::theme::WARN
+                    rustudio_engine::theme::warn()
                 } else {
-                    rustudio_engine::theme::DIVIDER
+                    rustudio_engine::theme::divider()
                 },
             ))
             .inner_margin(egui::Margin::symmetric(10, 5))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let dot_col = if conflict {
-                        rustudio_engine::theme::WARN
+                        rustudio_engine::theme::warn()
                     } else {
-                        rustudio_engine::theme::ACCENT
+                        rustudio_engine::theme::accent()
                     };
                     ui.label(egui::RichText::new("●").size(10.0).color(dot_col));
                     ui.label(
@@ -3655,9 +3655,9 @@ impl Editor {
                         })
                         .size(12.0)
                         .color(if conflict {
-                            rustudio_engine::theme::WARN
+                            rustudio_engine::theme::warn()
                         } else {
-                            rustudio_engine::theme::TEXT
+                            rustudio_engine::theme::text()
                         }),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -3667,7 +3667,7 @@ impl Editor {
                                 egui::Button::new(
                                     egui::RichText::new("Discard")
                                         .size(11.5)
-                                        .color(rustudio_engine::theme::TEXT_DIM),
+                                        .color(rustudio_engine::theme::text_dim()),
                                 ),
                             )
                             .on_hover_text("Revert to the server version")
@@ -3685,7 +3685,7 @@ impl Editor {
                                             .size(11.5)
                                             .color(egui::Color32::WHITE),
                                     )
-                                    .fill(rustudio_engine::theme::ACCENT),
+                                    .fill(rustudio_engine::theme::accent()),
                                 )
                                 .clicked()
                             {

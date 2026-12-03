@@ -1678,7 +1678,7 @@ impl Editor {
             self.sync_hover_refs(h);
             let stroke = Stroke::new(
                 crate::studio_settings::hover_outline_px(),
-                crate::studio_settings::color("Studio", "Hover Over Color", theme::HOVER_3D),
+                crate::studio_settings::color("Studio", "Hover Over Color", theme::hover_3d()),
             );
             if self.hover_outline_refs.1.len() > HOVER_OUTLINE_MAX_PARTS {
                 let mut lo = Vec3::splat(f32::INFINITY);
@@ -1798,7 +1798,7 @@ impl Editor {
         // centre (Move / Scale / Rotate / Transform, also mid free drag).
         if !matches!(self.tool, Tool::Select | Tool::None) {
             if let Some(c) = self.gizmo_frame().and_then(|(o, _, _)| self.game.cam.project(rect, o)) {
-                painter.circle_filled(c, 7.0, theme::SELECT);
+                painter.circle_filled(c, 7.0, theme::select());
                 painter.circle_filled(c, 4.0, Color32::WHITE);
             }
         }
@@ -2024,7 +2024,7 @@ impl Editor {
         // Studio Settings > Selection: Selection Color, Selection Line Thickness.
         let refs = self.selected_parts_shared();
         self.draw_outline_union(painter, rect, &refs,
-            Stroke::new(crate::studio_settings::selection_outline_px(), crate::studio_settings::color("Studio", "Select Color", theme::SELECT)), true);
+            Stroke::new(crate::studio_settings::selection_outline_px(), crate::studio_settings::color("Studio", "Select Color", theme::select())), true);
     }
 
     /// Appends 3D adornment draws for Attachments, Bones, Welds (`ShowWelds`),
@@ -2541,7 +2541,7 @@ impl Editor {
             let unit = if drag.handle.tool == Tool::Rotate { "°" } else { " studs" };
             p.text(rect.min + Vec2::splat(10.0), egui::Align2::LEFT_TOP,
                 format!("{}: {:+.2}{unit}", drag.handle.tool.label(), drag.amount),
-                egui::FontId::proportional(13.0), theme::TEXT);
+                egui::FontId::proportional(13.0), theme::text());
         }
         if !self.native_tool_loaded(crate::plugin_host::builtin_suite::VIEW_SELECTOR_ID)
             || !self.ui.show_view_selector
