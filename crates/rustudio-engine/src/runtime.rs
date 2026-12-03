@@ -208,6 +208,12 @@ pub struct World {
     pub authority: rustudio_core::authority::Effective,
     /// The fixed simulation's state on this side (Play sets it).
     pub sim: SimState,
+    /// Server Authority, server: each Player's camera as its client last
+    /// sent it (input_stream.rs; `Player:GetCameraState`).
+    pub camera_states: HashMap<Ref, crate::input_stream::CameraState>,
+    /// Server Authority, client: what it predicts (`RunService:
+    /// GetPredictionStatus` / `SetPredictionMode`, sim_access.rs).
+    pub predicted: crate::prediction::Predicted,
     /// Re-entrancy depth fires made now get (set while a deferred event's
     /// handlers run).
     defer_depth: u32,
@@ -872,6 +878,8 @@ impl World {
             signal_mode: signal_timing::SignalMode::of(&doc),
             authority: rustudio_core::authority::effective(&doc),
             sim: SimState::default(),
+            camera_states: HashMap::new(),
+            predicted: Default::default(),
             doc: Some(doc),
             shutdown_requested: false,
             mode,
@@ -6914,6 +6922,11 @@ impl Runtime {
                         InstanceBuilder::new(class.as_str()).with_name(doc::default_instance_name(&class)),
                     );
                     w.structure_changed = true;
+                    // (Server Authority: the client's own instances are never
+                    // predicted automatically, prediction.rs.)
+                    if w.side == Side::Client && w.authority.server {
+                        w.predicted.client_made.insert(r);
+                    }
                     r
                 };
                 domains::assets_cloud::scene::track_instance(lua,r)?;

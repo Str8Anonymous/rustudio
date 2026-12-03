@@ -957,10 +957,10 @@ fn call_inner(lua: &Lua, name: &str, owner: &str, class: &str, this: Ref, args: 
         // ---------------------------------------------------- RunService
         ("RunService", "BindToSimulation" | "BindToAnimation") => lcall(lua, name, args.clone()),
         ("RunService", "GetPredictionStatus") => {
-            // Nothing is predicted: the server is authoritative over all of
-            // its instances; a client predicts nothing either (Studio's edit
-            // DataModel answers None).
-            let v = if world(lua)?.side == Side::Server { 0 } else { 2 };
+            // The server is authoritative over all of its instances; a
+            // client predicts under Server Authority only (prediction.rs).
+            let r = opt_inst(&arg(args, 1)).ok_or_else(|| rt_err("Argument 1 missing or nil"))?;
+            let v = crate::prediction::status(lua, r)?;
             ok(enum_val(lua, "PredictionStatus", v)?)
         }
         ("RunService", "IsResimulating") => ok(Value::Boolean(false)),
@@ -968,7 +968,14 @@ fn call_inner(lua: &Lua, name: &str, owner: &str, class: &str, this: Ref, args: 
             if opt_inst(&arg(args, 1)).is_none() {
                 return Err(rt_err("Argument 1 missing or nil"));
             }
-            enum_arg(args, 2, "PredictionMode")?;
+            let mode = enum_arg(args, 2, "PredictionMode")?;
+            // On the server it does nothing and doesn't error (Studio 0.749,
+            // measured).
+            let r = opt_inst(&arg(args, 1)).expect("checked above");
+            let mut w = world(lua)?;
+            if w.side == Side::Client {
+                w.predicted.set_mode(r, mode);
+            }
             nothing()
         }
 

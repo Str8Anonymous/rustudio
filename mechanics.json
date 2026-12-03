@@ -2508,6 +2508,20 @@
    "source": "Roblox docs (each frequency divides the 60 Hz base rate); Studio 0.749: deltaTime = period / 60"
   },
   {
+   "name": "prediction radius growth",
+   "group": "server authority",
+   "value": 5.3,
+   "unit": "studs/s",
+   "source": "measured, Studio 0.749: ~10 studs at 8 s, ~39 at 14 s, ~202 at 46 s after spawn"
+  },
+  {
+   "name": "prediction radius cap",
+   "group": "server authority",
+   "value": 1024,
+   "unit": "studs",
+   "estimated": true
+  },
+  {
    "name": "throttled frame rate",
    "group": "performance",
    "value": 30,

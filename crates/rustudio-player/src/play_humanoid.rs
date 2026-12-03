@@ -220,6 +220,12 @@ impl Game {
     /// frames and friction stopped the player at half rate (T26_presim_pmove: below 20
     /// u/s 0.55 s after release where Studio takes 0.27).
     pub(super) fn hum_client_writes(&mut self, model: Ref) {
+        // (Server Authority: the server is authoritative; the client's
+        // velocity writes and movers on its copy are not simulated.
+        // Estimate.)
+        if self.server_authority() {
+            return;
+        }
         let s = self.play.as_mut().expect("playing");
         let model_c = s.map.s2c.get(&model).copied();
         let reqs: Vec<(Ref, Vec3)> = match s.client.as_mut().and_then(|c| c.world.as_mut()) {
@@ -280,6 +286,12 @@ impl Game {
     /// PreRender (play.rs), with the Focus heading; the rapier path keeps the old
     /// call at the start of the next frame with the view camera's look.
     pub(super) fn hum_face_camera(&mut self) {
+        // (Server Authority: Roblox's PlayerModule turns the rendered root
+        // itself, `applyRenderedRotation`, and the server's root from the
+        // ControlState's LookDirection.)
+        if self.server_authority() {
+            return;
+        }
         let Some((humanoid, model, swim_active)) = self.play.as_ref().and_then(|s| {
             let c = s.character.as_ref()?;
             let swim_active = c.state == State::Swimming
@@ -403,7 +415,13 @@ impl Game {
         let last = ch.last_root?;
         let root = ch.rig.root;
         let server = rustudio_render::scene::xform_of(doc, root);
-        let client = || rustudio_render::scene::xform_of(s.other_doc.as_ref()?, *s.map.s2c.get(&root)?);
+        // (Server Authority: a client's write to its copy moves nothing.)
+        let client = || {
+            if s.authority.server {
+                return None;
+            }
+            rustudio_render::scene::xform_of(s.other_doc.as_ref()?, *s.map.s2c.get(&root)?)
+        };
         let changed = |xf: &Xform| {
             (xf.pos - last.pos).length() > 1e-4 || !(xf.rot - last.rot).abs_diff_eq(Mat3::ZERO, 1e-4)
         };
@@ -428,7 +446,11 @@ impl Game {
     /// there, it fell below FallenPartsDestroyHeight and died for good, and
     /// every later round was lost at its start.
     pub(super) fn owner_has_character(&self, model: Ref) -> bool {
-        let client = self.play.as_ref().and_then(|s| s.other_doc.as_ref().zip(s.map.s2c.get(&model).copied()));
+        let client = self
+            .play
+            .as_ref()
+            .filter(|s| !s.authority.server)
+            .and_then(|s| s.other_doc.as_ref().zip(s.map.s2c.get(&model).copied()));
         let (doc, mut at) = client.unwrap_or((&self.doc, model));
         let Some(workspace) = doc.workspace() else { return true };
         while let Some(i) = doc.dom.get_by_ref(at) {
@@ -457,7 +479,7 @@ impl Game {
             matches!(d.prop(r, "Anchored"), Some(Variant::Bool(true)))
                 || (joints && rustudio_engine::runtime::domains::world::part::with_graph(d, |g| g.grounded(d, r)))
         };
-        match s.map.s2c.get(&root).copied().zip(s.other_doc.as_ref()).filter(|(c, cd)| cd.exists(*c)) {
+        match s.map.s2c.get(&root).copied().zip(s.other_doc.as_ref()).filter(|(c, cd)| cd.exists(*c) && !s.authority.server) {
             Some((c, cd)) => {
                 anchored(cd, c) || (s.character.as_ref().is_some_and(|ch| ch.server_anchor_fresh) && anchored(doc, root))
             }
@@ -722,7 +744,9 @@ impl Game {
         let health = self.owned_humanoid_f32(humanoid, "Health", 100.0).min(self.humanoid_f32(humanoid, "Health", 100.0));
         let camera_relative = {
             let s = self.play.as_ref().expect("playing");
-            s.camera_relative.then(|| {
+            // (Server Authority: the server's PlayerModule turns the root to
+            // the ControlState's LookDirection itself.)
+            (s.camera_relative && !s.authority.server).then(|| {
                 let look = self.cam.forward();
                 rustudio_physics::humanoid::yaw_of_look(look)
             })
@@ -738,6 +762,7 @@ impl Game {
                 .map
                 .s2c
                 .get(&root)
+                .filter(|_| !s.authority.server)
                 .and_then(|c| s.other_doc.as_ref().and_then(|cd| from(cd, *c)))
                 .filter(|g| g != rustudio_core::collision_groups::DEFAULT)
                 .or_else(|| from(&self.doc, root))
@@ -1031,7 +1056,12 @@ impl Game {
                 continue;
             }
             let r = i.referent();
-            let client = s.map.s2c.get(&r).and_then(|c| s.other_doc.as_ref().and_then(|cd| cd.prop(*c, "CanCollide")));
+            let client = s
+                .map
+                .s2c
+                .get(&r)
+                .filter(|_| !s.authority.server)
+                .and_then(|c| s.other_doc.as_ref().and_then(|cd| cd.prop(*c, "CanCollide")));
             let v = client.or_else(|| self.doc.prop(r, "CanCollide"));
             collide.insert(r, !matches!(v, Some(Variant::Bool(false))));
         }
@@ -1143,7 +1173,12 @@ impl Game {
         let Some(ch) = s.character.as_mut() else { return };
         let Some((server_was, client_was)) = ch.dynamic.roots_seen.take() else { return };
         let root = ch.rig.root;
-        let client = s.map.s2c.get(&root).and_then(|c| s.other_doc.as_ref().and_then(|cd| rustudio_render::scene::xform_of(cd, *c)));
+        let client = s
+            .map
+            .s2c
+            .get(&root)
+            .filter(|_| !s.authority.server)
+            .and_then(|c| s.other_doc.as_ref().and_then(|cd| rustudio_render::scene::xform_of(cd, *c)));
         let server = rustudio_render::scene::xform_of(&self.doc, root);
         let moved = |now: Option<Xform>, was: Option<Xform>| match (now, was) {
             (Some(n), Some(w)) => ((n.pos - w.pos).length() > 1e-4 || !(n.rot - w.rot).abs_diff_eq(Mat3::ZERO, 1e-4)).then_some(n),

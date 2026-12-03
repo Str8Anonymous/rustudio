@@ -48,6 +48,9 @@ mod fixed_sim_loop;
 #[cfg(test)]
 #[path = "play_authority_tests.rs"]
 mod authority_tests;
+#[cfg(test)]
+#[path = "play_server_character_tests.rs"]
+mod server_character_tests;
 
 /// The player's character (refs are server-side).
 pub struct Character {
@@ -2744,7 +2747,20 @@ impl Game {
     }
 
     /// A property of the player's Humanoid as its owner (the client) has it.
+    /// Server Authority: the server is the only source of truth for the
+    /// player's character (its Humanoid's values, its moves, its pose); the
+    /// client's copy is only drawn.
+    pub(super) fn server_authority(&self) -> bool {
+        self.play.as_ref().is_some_and(|s| s.authority.server)
+    }
+
     fn owned_humanoid_prop(&self, h: Ref, name: &str) -> Option<Variant> {
+        // (Server Authority: the server's Humanoid; a LocalScript's
+        // WalkSpeed, JumpPower … doesn't move the character. Estimate of
+        // Studio's server-authoritative character.)
+        if self.server_authority() {
+            return self.doc.prop(h, name);
+        }
         let client = self
             .play
             .as_ref()
@@ -3077,8 +3093,16 @@ impl Game {
         let Some(s) = self.play.as_ref() else {
             return (Vec3::ZERO, true);
         };
-        let Some((cd, h)) = s.other_doc.as_ref().zip(s.map.s2c.get(&humanoid).copied()) else {
-            return (Vec3::ZERO, true);
+        // Server Authority: the server's Humanoid, which Roblox's PlayerModule
+        // moves from the player's ControlState in a server BindToAnimation
+        // callback (it ran just before this, play_fixed_sim.rs).
+        let (cd, h) = if s.authority.server {
+            (&self.doc, humanoid)
+        } else {
+            let Some((cd, h)) = s.other_doc.as_ref().zip(s.map.s2c.get(&humanoid).copied()) else {
+                return (Vec3::ZERO, true);
+            };
+            (cd, h)
         };
         let dir = match cd.prop(h, "MoveDirection") {
             Some(Variant::Vector3(v)) => Vec3::new(v.x, v.y, v.z),
@@ -3125,6 +3149,14 @@ impl Game {
                 && doc.dom.get_by_ref(r).is_some_and(|i| i.parent().is_some())
                 && !matches!(doc.prop(r, "Disabled"), Some(Variant::Bool(true)))
         };
+        // Seat:Sit seats a character in a Disabled seat too, and it stays
+        // seated there (Disabled stops touch-sitting only): Studio 0.749,
+        // measured (a racing template keeps its driver's seat Disabled and
+        // seats its driver with Sit).
+        let sit_usable = |doc: &Document, r: Ref| {
+            doc.class_of(r).is_some_and(|c| c == "Seat" || c == "VehicleSeat")
+                && doc.dom.get_by_ref(r).is_some_and(|i| i.parent().is_some())
+        };
         // The client's Sit going from true to false (its LocalScript stood up).
         let client_sit = matches!(self.owned_humanoid_prop(humanoid, "Sit"), Some(Variant::Bool(true)));
         let client_stood = {
@@ -3132,7 +3164,7 @@ impl Game {
             ch.map(|c| std::mem::replace(&mut c.client_sit, client_sit) && !client_sit).unwrap_or(false)
         };
         if let Some(seat) = seat {
-            let gone = !usable(&self.doc, seat)
+            let gone = !sit_usable(&self.doc, seat)
                 || self.doc.find_named(seat, "SeatWeld").is_none()
                 || client_stood
                 || matches!(self.doc.prop(humanoid, "Sit"), Some(Variant::Bool(false)));
@@ -3208,7 +3240,7 @@ impl Game {
                 (None, None) => None,
             }
         };
-        let pick = asked.filter(|r| usable(&self.doc, *r)).or(touched)?;
+        let pick = asked.filter(|r| sit_usable(&self.doc, *r)).or(touched)?;
         self.with_side(Side::Server, |rt, _, _| {
             rt.spawn_global(
                 "__rs_seat",
@@ -4693,7 +4725,9 @@ impl Game {
             // Client -> Server Animator replication for the local player's character
             // (in Studio, the owning client drives its character's Animator and
             // replicates those tracks back to the server Animator).
-            if let Some((s_anim, c_anim)) = self.play.as_ref().and_then(|s| {
+            // (Not under Server Authority: each side's server-authority Animate
+            // plays its own tracks; Studio 0.749: 9 tracks per side.)
+            if let Some((s_anim, c_anim)) = self.play.as_ref().filter(|s| !s.authority.server).and_then(|s| {
                 let hum = s.character.as_ref()?.humanoid;
                 let sa = self
                     .doc
@@ -4753,7 +4787,7 @@ impl Game {
                 // does not own stay as they were: Studio ignores those writes.)
                 // (RUSTUDIO_SOLVER=studio only: the rapier path keeps its behaviour.)
                 let player = s.player;
-                let roots: Vec<Ref> = if studio_path() {
+                let roots: Vec<Ref> = if studio_path() && !s.authority.server {
                     rustudio_engine::runtime::domains::world::part::player_owned_roots_of(server_doc, player)
                 } else {
                     Vec::new()

@@ -34,6 +34,8 @@ pub mod ltypes;
 pub mod replicate;
 mod replicate_streaming;
 pub mod anim_replicate;
+pub mod input_stream;
+pub mod prediction;
 pub mod rig;
 pub mod runtime;
 pub mod play_teleport;

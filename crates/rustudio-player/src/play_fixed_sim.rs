@@ -63,12 +63,20 @@ impl Game {
         }
         let mut earlier = StepResult::default();
         let mut carried: Option<hum_glue::HumFrameOut> = None;
+        let server_authority = self.play.as_ref().is_some_and(|s| s.authority.server) && mode == RunMode::Play;
         for i in 0..k {
             let frame = first + u64::from(i);
             let last = i + 1 == k;
+            if server_authority {
+                let _s = rustudio_core::bench::scope("p2_input_stream");
+                self.copy_inputs(frame);
+            }
             {
                 let _s = rustudio_core::bench::scope("p2_sim_binds");
                 self.sim_binds_both(mode, BindKind::Animation, frame);
+                if server_authority {
+                    self.take_server_jumps();
+                }
                 self.step_animators(mode, step);
             }
             let sc = rustudio_core::bench::scope("p2_character");
@@ -167,6 +175,53 @@ impl Game {
                     self.finish_play_tick(host, input, result, keys);
                 }
             }
+        }
+    }
+
+    /// Server Authority: the client's inputs, ControlStates and camera reach
+    /// the server's copies before this simulation frame's callbacks
+    /// (input_stream.rs), and the client learns which character it
+    /// predicts (prediction.rs).
+    fn copy_inputs(&mut self, frame: u64) {
+        let input = self.with_side(Side::Client, |rt, _, _| {
+            rustudio_engine::input_stream::collect_client(&rt.lua, frame).map_err(|e| {
+                if let Some(mut w) = rt.world_mut() {
+                    w.output.push((Level::Warn, format!("Server Authority input: {}", rustudio_engine::runtime::describe_error(&e))));
+                }
+            })
+        });
+        let Some(Ok(input)) = input else { return };
+        let Some(s) = self.play.as_mut() else { return };
+        let player = s.player;
+        let hrp = s.character.as_ref().and_then(|c| s.map.s2c.get(&c.rig.root).copied());
+        if let Some(w) = s.client.as_mut().and_then(|c| c.world.as_mut()) {
+            if w.predicted.character.map(|c| c.0) != hrp {
+                let now = w.time;
+                w.predicted.character = hrp.map(|h| (h, now));
+            }
+        }
+        self.with_side(Side::Server, |rt, _, map| {
+            if let Err(e) = rustudio_engine::input_stream::apply_server(&rt.lua, &input, &map.c2s, player) {
+                if let Some(mut w) = rt.world_mut() {
+                    w.output.push((Level::Warn, format!("Server Authority input: {}", rustudio_engine::runtime::describe_error(&e))));
+                }
+            }
+            rt.dispatch();
+        });
+    }
+
+    /// Server Authority: a jump the server's PlayerModule asked for in this
+    /// frame's BindToAnimation callbacks (Humanoid.Jump from the
+    /// ControlState) reaches this frame's controller step, not the next
+    /// rendered frame's (the rest of the requests wait for `game_requests`).
+    fn take_server_jumps(&mut self) {
+        let Some(s) = self.play.as_mut() else { return };
+        let Some(h) = s.character.as_ref().map(|c| c.humanoid) else { return };
+        let Some(w) = s.server.as_mut().and_then(|x| x.world.as_mut()) else { return };
+        let before = w.requests.jumps.len();
+        w.requests.jumps.retain(|j| *j != h);
+        if w.requests.jumps.len() != before {
+            s.game.jump = true;
         }
     }
 

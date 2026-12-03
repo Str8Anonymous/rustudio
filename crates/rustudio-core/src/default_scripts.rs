@@ -670,10 +670,63 @@ pub fn insert_character_scripts(
     {
         added.push("Health");
     }
-    if insert_animate(doc, character, rig) {
+    let animate = if crate::authority::mode(doc) == crate::authority::Mode::Server {
+        insert_server_authority_animate(doc, &root_dir, character, rig)
+    } else {
+        insert_animate(doc, character, rig)
+    };
+    if animate {
         added.push("Animate");
     }
     added
+}
+
+/// AuthorityMode Server: the character's Animate is Roblox's
+/// server-authority one (measured in Studio 0.749): a ModuleScript
+/// `Animate` (`content/avatar/scripts/humanoidAnimateSAuth/
+/// humanoidAnimateSAuth.lua`) started by two Scripts under it,
+/// `RunAnimate.Server` (RunContext Server) and `RunAnimate.Client`
+/// (RunContext Client), with the classic Animate's configuration children
+/// (cheer … wave, mood with their Animations, PlayEmote,
+/// ScaleDampeningPercent) and a `MoodsEnabled` StringValue (its value is an
+/// estimate: the script never reads it).
+fn insert_server_authority_animate(doc: &mut Document, root_dir: &Path, character: Ref, rig: RigType) -> bool {
+    if child_named(doc, character, "Animate").is_some() {
+        return false;
+    }
+    let dir = root_dir.join("content/avatar/scripts/humanoidAnimateSAuth");
+    let (Some(main), Some(server), Some(client)) = (
+        read(&dir.join("humanoidAnimateSAuth.lua")),
+        read(&dir.join("RunAnimate.Server.lua")),
+        read(&dir.join("RunAnimate.Client.lua")),
+    ) else {
+        // (An install without it: the classic Animate.)
+        return insert_animate(doc, character, rig);
+    };
+    if !insert_animate(doc, character, rig) {
+        return false;
+    }
+    let Some(animate) = child_named(doc, character, "Animate") else { return false };
+    if let Some(i) = doc.dom.get_by_ref_mut(animate) {
+        i.class = rbx_dom_weak::ustr("ModuleScript");
+        let source = rbx_dom_weak::ustr("Source");
+        i.properties.retain(|k, _| *k == source || k.as_str() == "Name");
+        i.properties.insert(source, Variant::String(main));
+    }
+    let run_context = |v: u32| Variant::Enum(rbx_dom_weak::types::Enum::from_u32(v));
+    for (name, source, ctx) in [("RunAnimate.Server", server, 1), ("RunAnimate.Client", client, 2)] {
+        let r = doc.dom.insert(animate, script("Script", name, source).with_property("RunContext", run_context(ctx)));
+        doc.mark_tree(r);
+    }
+    if child_named(doc, animate, "MoodsEnabled").is_none() {
+        let r = doc.dom.insert(
+            animate,
+            InstanceBuilder::new("StringValue").with_name("MoodsEnabled").with_property("Value", Variant::String("true".into())),
+        );
+        doc.mark_tree(r);
+    }
+    doc.mark_tree(animate);
+    true
 }
 
 /// Adds the Animate LocalScript for `rig` to a character that has none
@@ -1121,5 +1174,37 @@ mod tests {
             Variant::Enum(rbx_dom_weak::types::Enum::from_u32(1)),
         );
         assert!(input_action_system_on(&d));
+    }
+
+    /// AuthorityMode Server (Studio 0.749): the character gets the
+    /// server-authority Animate.
+    #[test]
+    fn server_authority_characters_get_the_server_authority_animate() {
+        let Some(_) = studio_dir() else { return };
+        let animate = |server: bool| {
+            let mut d = Document::new_place();
+            if server {
+                crate::authority::set_server(&mut d);
+            }
+            let ws = d.workspace().unwrap();
+            let ch = d.dom.insert(ws, InstanceBuilder::new("Model").with_name("Character"));
+            insert_character_scripts(&mut d, ch, RigType::R15);
+            (d, ch)
+        };
+        let (d, ch) = animate(true);
+        let a = child_named(&d, ch, "Animate").unwrap();
+        assert_eq!(d.class_of(a).unwrap().as_str(), "ModuleScript");
+        for (name, ctx) in [("RunAnimate.Server", 1), ("RunAnimate.Client", 2)] {
+            let s = child_named(&d, a, name).unwrap();
+            assert_eq!(d.class_of(s).unwrap().as_str(), "Script");
+            assert_eq!(crate::doc::enum_u32(d.prop(s, "RunContext")), Some(ctx));
+        }
+        for name in ["idle", "walk", "mood", "PlayEmote", "ScaleDampeningPercent", "MoodsEnabled"] {
+            assert!(child_named(&d, a, name).is_some(), "{name}");
+        }
+        assert!(matches!(d.prop(a, "Source"), Some(Variant::String(s)) if s.contains("BindToAnimation")));
+        let (d, ch) = animate(false);
+        let a = child_named(&d, ch, "Animate").unwrap();
+        assert_eq!(d.class_of(a).unwrap().as_str(), "LocalScript");
     }
 }
