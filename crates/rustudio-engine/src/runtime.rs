@@ -45,6 +45,8 @@ pub mod domains;
 pub mod security;
 #[path = "runtime_routes.rs"]
 mod routes;
+#[path = "sim_access.rs"]
+pub mod sim_access;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunMode {
@@ -160,10 +162,16 @@ thread_local! {
     static IN_SIMULATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Callbacks running on any thread: `in_simulation` reads this plain
+/// atomic first, and the thread-local only when some thread is inside a
+/// callback (the full member write and call paths ask it every time).
+static SIM_RUNNING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Whether a BindToSimulation / BindToAnimation callback is running on this
 /// thread (set around `Runtime::sim_binds`).
+#[inline]
 pub fn in_simulation() -> bool {
-    IN_SIMULATION.with(|c| c.get())
+    SIM_RUNNING.load(std::sync::atomic::Ordering::Relaxed) != 0 && IN_SIMULATION.with(|c| c.get())
 }
 
 pub struct World {
@@ -1759,6 +1767,11 @@ fn member_self(lua: &Lua, args: &MultiValue, base: &str, name: &str) -> mlua::Re
     if !doc::is_a(&class, base) {
         return Err(expected());
     }
+    // (A method taken as a value, `inst.Destroy(inst)`: the same rule as
+    // `inst:Destroy()` inside a simulation callback, sim_access.rs.)
+    if in_simulation() {
+        sim_access::check_call(lua, routes::route(class, name, -1).sim_call)?;
+    }
     Ok(this)
 }
 
@@ -1852,6 +1865,13 @@ fn namecall(lua: &Lua, name: &str, atom: i32, args: MultiValue) -> mlua::Result<
     let class_u = inst_class(lua, this)?.0;
     rustudio_core::telemetry::touch(class_u.as_str(), name);
     let rt = routes::route(class_u, name, atom);
+    // Inside a simulation callback, a method without simulation access
+    // (sim_access.rs); the fast path stepped aside for this.
+    if in_simulation() {
+        if let Err(e) = sim_access::check_call(lua, rt.sim_call) {
+            return checked(lua, Err(e));
+        }
+    }
     // Capability gates (security.rs) answer for restricted members first,
     // as they do for reads.
     if rt.restricted {
@@ -2677,6 +2697,11 @@ fn store_in_place(w: &mut World, r: Ref, key: rbx_dom_weak::Ustr, value: &Varian
 fn newindex_entry(lua: &Lua, r: Ref, key: &str, value: Value, atom: i32) -> mlua::Result<()> {
     let (class_u, _) = inst_class(lua, r)?;
     let rt = routes::route(class_u, key, atom);
+    // Inside a simulation callback, a property without simulation access on
+    // an instance in the DataModel (sim_access.rs).
+    if in_simulation() {
+        sim_access::check_write(lua, r, rt.sim_write)?;
+    }
     if rt.restricted {
         security::newindex_hook(lua, r, key)?;
     }
@@ -7927,9 +7952,17 @@ impl Runtime {
             BindKind::Animation => "anim",
             BindKind::Simulation => "sim",
         };
+        // (Every member write and call takes the full path meanwhile, where
+        // sim_access.rs checks it.)
+        let fast = routes::FastPaths::off(&self.lua);
+        SIM_RUNNING.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         IN_SIMULATION.with(|c| c.set(true));
         let r = domains::services::run_sim_binds(&self.lua, name, frame);
         IN_SIMULATION.with(|c| c.set(false));
+        SIM_RUNNING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        if let Some(fast) = fast {
+            fast.on(&self.lua);
+        }
         if let Err(e) = r {
             if let Some(mut w) = self.world_mut() {
                 w.output.push((Level::Error, describe_error(&e)));

@@ -3191,7 +3191,12 @@ mod fixed_simulation_bind_tests {
             rs:BindToAnimation(function()
                 if made then return end
                 made = true
-                rs:BindToSimulation(function() _G.late += 1 end, Enum.StepFrequency.Hz60)
+                -- (BindToSimulation itself has no simulation access: a
+                -- deferred thread binds, between this frame's animation
+                -- and simulation callbacks.)
+                task.defer(function()
+                    rs:BindToSimulation(function() _G.late += 1 end, Enum.StepFrequency.Hz60)
+                end)
             end, Enum.StepFrequency.Hz60)
         "#);
         frames(&rt, 0..1);

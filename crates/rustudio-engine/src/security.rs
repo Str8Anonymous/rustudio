@@ -422,7 +422,7 @@ fn caller_is_internal(l: *mut ffi::lua_State) -> Option<bool> {
 
 /// Whether the running code may do something `id` lacks a capability for:
 /// rustudio's own Lua, or Rust driving the engine on the main thread.
-fn internal(lua: &Lua) -> bool {
+pub(crate) fn internal(lua: &Lua) -> bool {
     let th = lua.current_thread();
     let l = state_of(&th);
     match caller_is_internal(l) {

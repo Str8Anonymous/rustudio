@@ -107,6 +107,7 @@ Authority):
 | UseFixedSimulation | **done**: 60 Hz simulation frames, four world ticks each, at most 4 a rendered frame (measured); the Humanoid controller and the Animators step per simulation frame |
 | RunService:BindToSimulation / BindToAnimation at a fixed StepFrequency, priority | **done** under fixed simulation (Studio 0.749's order, deltaTime and tie rule, measured); without it they keep running once a rendered frame, as Studio does (measured in Studio 0.749) |
 | `time()` fixed-step under fixed simulation | **done**: frame / 60 in single precision on both sides (measured in Studio 0.749) |
+| Simulation access errors in BindToSimulation / BindToAnimation callbacks | **done**: Studio 0.749's rule and messages (measured) |
 | Workspace.AuthorityMode read by game scripts | **done**: readable on both sides (measured; the API dump still says RobloxScriptSecurity), not writable |
 
 ## Round 19: the whole corpus, and what was wrong rather than missing
