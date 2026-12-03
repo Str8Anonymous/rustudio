@@ -90,6 +90,9 @@ pub(super) struct HumFrameOut {
     pub humanoid: Ref,
     pub touches: Option<rustc_hash::FxHashSet<(Ref, Ref)>>,
     pub state_change: Option<(State, State)>,
+    /// The state changes of this rendered frame's earlier simulation
+    /// frames, in order (fixed simulation: `absorb_earlier`).
+    pub earlier_state_changes: Vec<(State, State)>,
     pub seat_change: Option<SeatChange>,
     pub move_event: Option<(&'static str, f32)>,
     pub running_speed: Option<f32>,
@@ -106,6 +109,7 @@ impl Default for HumFrameOut {
             humanoid: Ref::none(),
             touches: None,
             state_change: None,
+            earlier_state_changes: Vec::new(),
             seat_change: None,
             move_event: None,
             running_speed: None,
@@ -113,6 +117,27 @@ impl Default for HumFrameOut {
             limbs_off: false,
             active_input: false,
         }
+    }
+}
+
+impl HumFrameOut {
+    /// Fixed simulation: what an earlier simulation frame of the same
+    /// rendered frame produced, kept for the frame's events (the latest
+    /// value of each one-off, every state change in order).
+    pub fn absorb_earlier(&mut self, earlier: HumFrameOut) {
+        let mut states = earlier.earlier_state_changes;
+        states.extend(earlier.state_change);
+        states.append(&mut self.earlier_state_changes);
+        self.earlier_state_changes = states;
+        self.seat_change = self.seat_change.take().or(earlier.seat_change);
+        self.move_event = self.move_event.or(earlier.move_event);
+        self.running_speed = self.running_speed.or(earlier.running_speed);
+        self.floor_changed = self.floor_changed.or(earlier.floor_changed);
+        if self.touches.is_none() {
+            self.touches = earlier.touches;
+        }
+        self.limbs_off |= earlier.limbs_off;
+        self.active_input |= earlier.active_input;
     }
 }
 
@@ -136,6 +161,9 @@ impl Game {
     /// PreSimulation.
     pub(super) fn lua_pre_physics(&mut self, mode: RunMode, dt: f32, phase: u8) {
         let time = self.play.as_ref().map(|s| s.time).unwrap_or(0.0);
+        // Fixed simulation: the Animators step per simulation frame, after
+        // the BindToAnimation callbacks (play_fixed_sim.rs).
+        let fixed = self.play.as_ref().is_some_and(|s| s.fixed.is_some());
         let root = self.doc.dom.root_ref();
         let srs = self.doc.find_child(root, "RunService");
         let d = Value::Number(dt as f64);
@@ -144,7 +172,9 @@ impl Game {
             if phase == 0 {
                 rt.fire_bare(rs, "PreAnimation", vec![d.clone()]);
             } else {
-                rt.queue_frame_hook(rs, "PreAnimation", dt as f64);
+                if !fixed {
+                    rt.queue_frame_hook(rs, "PreAnimation", dt as f64);
+                }
                 rt.fire(rs, "Stepped", vec![Value::Number(time), d.clone()]);
                 rt.fire(rs, "PreSimulation", vec![d.clone()]);
             }
@@ -168,7 +198,9 @@ impl Game {
                 // frame of motion ahead of its camera: feel/README.md.)
                 rt.fire_bare(rs, "PreAnimation", vec![d.clone()]);
             } else {
-                rt.queue_frame_hook(rs, "PreAnimation", dt as f64);
+                if !fixed {
+                    rt.queue_frame_hook(rs, "PreAnimation", dt as f64);
+                }
                 rt.fire(rs, "Stepped", vec![Value::Number(time), d.clone()]);
                 rt.fire(rs, "PreSimulation", vec![d.clone()]);
             }

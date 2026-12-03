@@ -57,6 +57,7 @@ pub mod game_settings;
 pub mod mobile_layout;
 pub mod rustudio_settings;
 pub mod fbx;
+pub mod fixed_sim;
 pub mod fbx_anim;
 pub mod api;
 pub mod api_stubs;

@@ -136,6 +136,36 @@ pub struct RemoteMsg {
 }
 
 /// Everything Lua callbacks touch, stored as Lua app data.
+/// Fixed simulation on this side (Workspace.UseFixedSimulation, AuthorityMode
+/// Server: rustudio_core::fixed_sim): whether it is on and the simulation
+/// frame now running (or, between frames, the frames run so far). `time()`
+/// is `frame / 60` while it is on (measured in Studio 0.749). Whether a simulation callback
+/// is running is `in_simulation()`, a thread-local flag.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct SimState {
+    pub fixed: bool,
+    pub frame: u64,
+}
+
+/// Which callbacks `Runtime::sim_binds` runs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BindKind {
+    /// RunService:BindToAnimation.
+    Animation,
+    /// RunService:BindToSimulation.
+    Simulation,
+}
+
+thread_local! {
+    static IN_SIMULATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a BindToSimulation / BindToAnimation callback is running on this
+/// thread (set around `Runtime::sim_binds`).
+pub fn in_simulation() -> bool {
+    IN_SIMULATION.with(|c| c.get())
+}
+
 pub struct World {
     /// A privileged DataModel:Shutdown call asks the host to end Play.
     pub shutdown_requested: bool,
@@ -168,6 +198,8 @@ pub struct World {
     /// The settings Play runs with (Workspace.AuthorityMode Server forces
     /// its five on: rustudio_core::authority), set at Play start.
     pub authority: rustudio_core::authority::Effective,
+    /// The fixed simulation's state on this side (Play sets it).
+    pub sim: SimState,
     /// Re-entrancy depth fires made now get (set while a deferred event's
     /// handlers run).
     defer_depth: u32,
@@ -831,6 +863,7 @@ impl World {
         World {
             signal_mode: signal_timing::SignalMode::of(&doc),
             authority: rustudio_core::authority::effective(&doc),
+            sim: SimState::default(),
             doc: Some(doc),
             shutdown_requested: false,
             mode,
@@ -6962,7 +6995,15 @@ impl Runtime {
             "time",
             lua.create_function(|lua, ()| {
                 let w = world(lua)?;
-                Ok(if w.mode == RunMode::Edit { 0.0 } else { w.time })
+                Ok(if w.mode == RunMode::Edit {
+                    0.0
+                } else if w.sim.fixed {
+                    // Fixed simulation: the simulation frame / 60 in single
+                    // precision, inside callbacks and out (Studio 0.749).
+                    rustudio_core::fixed_sim::FixedSim::time_of(w.sim.frame)
+                } else {
+                    w.time
+                })
             })?,
         )?;
         g.set(
@@ -7872,6 +7913,29 @@ impl Runtime {
         if let Some(mut w) = self.lua.app_data_mut::<World>() {
             w.fire(r, name, args);
         }
+    }
+
+    /// Runs this side's `kind` callbacks due at simulation `frame`, in
+    /// priority order (services.luau `run_binds`), with the simulation flag
+    /// set (`in_simulation`); what they fire is dispatched after it is
+    /// cleared.
+    pub fn sim_binds(&self, kind: BindKind, frame: u64) {
+        if let Some(mut w) = self.world_mut() {
+            w.sim.frame = frame;
+        }
+        let name = match kind {
+            BindKind::Animation => "anim",
+            BindKind::Simulation => "sim",
+        };
+        IN_SIMULATION.with(|c| c.set(true));
+        let r = domains::services::run_sim_binds(&self.lua, name, frame);
+        IN_SIMULATION.with(|c| c.set(false));
+        if let Err(e) = r {
+            if let Some(mut w) = self.world_mut() {
+                w.output.push((Level::Error, describe_error(&e)));
+            }
+        }
+        self.dispatch();
     }
 
     /// Queues the native frame step that follows `after` (the Animator after

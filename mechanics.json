@@ -2475,16 +2475,37 @@
   {
    "name": "UseFixedSimulation Default is on",
    "group": "server authority",
-   "value": 0,
+   "value": false,
    "unit": "bool",
    "source": "Roblox's RolloutState docs and the Server Authority Full Release post: Default follows the rollout phase; fixed simulation is opt-in today"
   },
   {
    "name": "NextGenerationReplication Default is on",
    "group": "server authority",
-   "value": 0,
+   "value": false,
    "unit": "bool",
    "source": "Roblox's RolloutState docs and the Server Authority Full Release post: Default follows the rollout phase; opt-in today"
+  },
+  {
+   "name": "simulation rate",
+   "group": "server authority",
+   "value": 60,
+   "unit": "frames/s",
+   "source": "Roblox docs, Enum.StepFrequency (the simulation pipeline runs at 60 Hz); Studio 0.749"
+  },
+  {
+   "name": "most simulation frames per rendered frame",
+   "group": "server authority",
+   "value": 4,
+   "unit": "frames",
+   "source": "measured, Studio 0.749: frames of 0.9-1.0 s ran 4 on the server, the rest dropped"
+  },
+  {
+   "name": "StepFrequency periods (Hz60, Hz30, Hz15, Hz10, Hz5, Hz1)",
+   "group": "server authority",
+   "value": [1, 2, 4, 6, 12, 60],
+   "unit": "simulation frames",
+   "source": "Roblox docs (each frequency divides the 60 Hz base rate); Studio 0.749: deltaTime = period / 60"
   },
   {
    "name": "throttled frame rate",

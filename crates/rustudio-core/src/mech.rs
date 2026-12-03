@@ -347,6 +347,9 @@ pub const PLAYER_SCRIPTS_DEFAULT_IAS: bool = false; // Workspace.PlayerScriptsUs
 // Server Authority (crates/rustudio-core/src/authority.rs)
 pub const USE_FIXED_SIMULATION_DEFAULT: bool = false; // Workspace.UseFixedSimulation Default: off. RolloutState Default tracks the engine's rollout phase and fixed simulation is opt-in today (Roblox's RolloutState docs; the Server Authority "Full Release" post). Flip when Roblox does
 pub const NEXT_GEN_REPLICATION_DEFAULT: bool = false; // Workspace.NextGenerationReplication Default: off, for the same reason (opt-in today)
+pub const SIM_HZ: f64 = 60.0; // fixed simulation (UseFixedSimulation, AuthorityMode Server): simulation frames per second. Roblox's docs, Enum.StepFrequency: "the Roblox simulation pipeline runs at 60 Hz"; Studio 0.749: 1/60 s frames, time() = frame / 60
+pub const SIM_MAX_FRAMES_PER_TICK: u32 = 4; // fixed simulation: most simulation frames one rendered frame runs; the time past them is dropped, not owed (measured, Studio 0.749: frames of 0.9-1.0 s ran 4 on the server; equals MAX_FRAME_DT of 1/15 s)
+pub const SIM_STEP_FRAMES: [u32; 6] = [1, 2, 4, 6, 12, 60]; // Enum.StepFrequency Hz60, Hz30, Hz15, Hz10, Hz5, Hz1: simulation frames between BindToSimulation / BindToAnimation calls, due when the frame number is a multiple (Roblox's docs: each "divides that base rate"; Studio 0.749: deltaTime = this / 60, Hz30 at frames 0, 2, 4…)
 pub const PROJECT_DEBOUNCE_MS: u64 = 150; // a project folder's disk changes are applied once the folder has been quiet this long (well inside the 1 s promise)
 pub const SEAT_COOLDOWN_S: f32 = 1.0; // after leaving a seat the humanoid doesn't sit again for this long (estimated; Roblox debounces re-sitting)
 

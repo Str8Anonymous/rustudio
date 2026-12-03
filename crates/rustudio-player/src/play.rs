@@ -43,6 +43,8 @@ mod drag_input;
 mod hum_glue;
 #[path = "play_npc.rs"]
 mod npc;
+#[path = "play_fixed_sim.rs"]
+mod fixed_sim_loop;
 #[cfg(test)]
 #[path = "play_authority_tests.rs"]
 mod authority_tests;
@@ -207,6 +209,12 @@ struct PlayFrameInput {
     realtime: bool,
     humanoid: Option<hum_glue::HumFrameOut>,
     local_input_edge: bool,
+    /// Fixed simulation: the simulation frames this rendered frame ran (None
+    /// in a classic place; play_fixed_sim.rs).
+    sim_frames: Option<u32>,
+    /// What the world steps of this frame's earlier simulation frames did
+    /// (run inline before the last one).
+    earlier: StepResult,
 }
 
 struct PlayKeys {
@@ -279,13 +287,16 @@ pub(crate) struct ServerPhase {
     velocities: rustc_hash::FxHashMap<Ref, Vec3>,
     state_names: HashMap<Ref, &'static str>,
     npc_events: Vec<npc::NpcEvent>,
-    state_change: Option<(State, State)>,
+    /// The character's state changes, in order (several when a rendered
+    /// frame ran several simulation frames).
+    state_changes: Vec<(State, State)>,
     seat_change: Option<SeatChange>,
     move_event: Option<(&'static str, f32)>,
     running_speed: Option<f32>,
     humanoid_server: Option<Ref>,
     seat_server: Option<Ref>,
     server_out: (Vec<Ref>, Vec<Ref>),
+    sim_frames: Option<u32>,
 }
 
 impl ServerPhase {
@@ -361,7 +372,7 @@ impl ServerPhase {
 
     fn fire_humanoid(&self, rt: &Runtime, h: Option<Ref>, seat: Option<Ref>, client: bool) {
         let Some(h) = h else { return };
-        if let Some((old, new)) = self.state_change {
+        for &(old, new) in &self.state_changes {
             let item = |s: State| {
                 LEnumItem::from_name("HumanoidStateType", s.enum_name())
                     .and_then(|i| rustudio_engine::ltypes::enum_value(&rt.lua, i).ok())
@@ -412,6 +423,9 @@ pub struct PlaySession {
     /// The settings this session plays with: Workspace.AuthorityMode Server
     /// forces its five on (rustudio_core::authority), set once at Play start.
     pub authority: rustudio_core::authority::Effective,
+    /// The fixed simulation's clock (rustudio_core::fixed_sim), with
+    /// `authority.fixed_simulation`.
+    pub fixed: Option<rustudio_core::fixed_sim::FixedSim>,
     /// Place content loads only Roblox content while this session lives
     /// (assets::place_content_allowed).
     _scripts_running: Option<rustudio_core::assets::ScriptsRunning>,
@@ -519,6 +533,7 @@ impl PlaySession {
             own_client: Default::default(),
             mode,
             authority: Default::default(),
+            fixed: None,
             _scripts_running: None,
             saved_doc: Some(saved_doc),
             saved_cam,
@@ -682,6 +697,17 @@ fn key_name(k: egui::Key, all: bool) -> Option<&'static str> {
         Insert => "Insert",
         _ => return None,
     })
+}
+
+/// PostSimulation's deltaTime: the rendered frame's in a classic place; under
+/// fixed simulation the simulation frames' (k / 60), and none when the
+/// frame ran none (Studio 0.749).
+fn post_simulation_dt(sim_frames: Option<u32>, dt: f32) -> Option<f64> {
+    match sim_frames {
+        None => Some(f64::from(dt)),
+        Some(0) => None,
+        Some(k) => Some(f64::from(k) / rustudio_core::mech::SIM_HZ),
+    }
 }
 
 fn new_side(mode: RunMode, side: Side, peer: bool, signal_mode: SignalMode) -> Result<SideState, String> {
@@ -1168,6 +1194,7 @@ impl Game {
             w.groups = groups.clone();
             w.avatar = self.account.avatar().cloned();
             w.authority = authority;
+            w.sim.fixed = authority.fixed_simulation;
             // The session's first replication phase runs before
             // finish_client_phase can set this: a client World that thinks
             // it is fixed-step drains the whole join/streaming backlog
@@ -1175,6 +1202,7 @@ impl Game {
             w.realtime = self.fixed_dt.is_none();
         }
         physics.groups = groups;
+        physics.set_fixed_step(authority.fixed_simulation);
         self.play = Some(PlaySession {
             _scripts_running: Some(scripts_running),
             server: Some(server),
@@ -1184,6 +1212,7 @@ impl Game {
             physics: PlayPhysics(Some(Box::new(physics))),
             gamepads: if two { crate::gamepad::Gamepads::new() } else { Default::default() },
             authority,
+            fixed: authority.fixed_simulation.then(rustudio_core::fixed_sim::FixedSim::default),
             ..PlaySession::new(mode, saved_doc, self.cam.clone(), saved_sel)
         });
         self.add_chat_stub();
@@ -3461,7 +3490,9 @@ impl Game {
             if let Some(pending) = s.pending_frame.as_mut() {
                 if let Some(job) = pending.job.as_ref() {
                     let mut result = job.try_join();
-                    if result.is_none() && rustudio_physics::physics::hurry_enabled() && job.should_hurry() {
+                    // (Not under fixed simulation: a simulation frame's ticks are
+                    // its own, none owed to later.)
+                    if result.is_none() && s.fixed.is_none() && rustudio_physics::physics::hurry_enabled() && job.should_hurry() {
                         // The world's batch is still running: it yields to this
                         // frame (the Humanoids finish their ticks against the
                         // environment held still; the environment's ticks are owed
@@ -3550,6 +3581,13 @@ impl Game {
             rustudio_core::bench::add("physics_elapsed_clipped", f64::from(dt - elapsed) * 1000.0, 1);
         }
         let dt = elapsed;
+        // Fixed simulation: the whole 1/60 s frames this frame's time covers
+        // (after the clamp and the time a late step carried).
+        let fixed = self.play.as_mut().and_then(|s| {
+            let f = s.fixed.as_mut()?;
+            let first = f.frame();
+            Some((f.advance(f64::from(dt)), first))
+        });
         // The in-game menu's Leave stops the session; Reset Character kills
         // the character on the server (Humanoid.Health = 0, as Roblox does).
         if self.play.as_ref().is_some_and(|s| {
@@ -3656,6 +3694,10 @@ impl Game {
         drop(sc);
         // Clicks, chat, tool keys and mouse buttons from the viewport.
         self.game_inputs();
+        if let Some((k, first)) = fixed {
+            self.step_fixed_frames(host, keyboard, &mut display_keys, mode, dt, realtime, k, first);
+            return true;
+        }
         // Studio's frame order (checks/humanoid-physics SPEC §0.1): the
         // RunService events before the world steps fire before it, the
         // Humanoid steps between PreAnimation and the Animator.
@@ -3740,6 +3782,7 @@ impl Game {
         self.sync_touch_interest();
         let input = PlayFrameInput {
             mode, dt, realtime, humanoid: hum_out, local_input_edge: self.play_input_pose_due,
+            sim_frames: None, earlier: StepResult::default(),
         };
         let s = self.play.as_mut().expect("playing");
         let mut physics = s.physics.0.take().expect("physics is ready");
@@ -3779,16 +3822,25 @@ impl Game {
     /// a gameplay worker whose physics finished early runs this half in
     /// the idle time before the boundary (`play_worker_idle`).
     fn finish_server_phase(&mut self, input: PlayFrameInput, result: StepResult) -> ServerPhase {
-        let PlayFrameInput { mode, dt, realtime, humanoid: hum_out, .. } = input;
+        let PlayFrameInput { mode, dt, realtime, humanoid: hum_out, sim_frames, earlier, .. } = input;
+        let mut result = result;
+        if !earlier.moved.is_empty() || !earlier.touches.is_empty() || !earlier.fallen.is_empty() {
+            // The frame's earlier simulation frames (play_fixed_sim.rs) first.
+            let StepResult { mut moved, mut touches, mut fallen } = earlier;
+            moved.append(&mut result.moved);
+            touches.append(&mut result.touches);
+            fallen.append(&mut result.fallen);
+            result = StepResult { moved, touches, fallen };
+        }
         let sc = rustudio_core::bench::scope("p3_physics_publish");
         let mut char_touches = None;
-        let mut state_change: Option<(State, State)> = None;
+        let mut state_changes: Vec<(State, State)> = Vec::new();
         let mut seat_change: Option<SeatChange> = None;
         let mut move_event: Option<(&'static str, f32)> = None;
         let mut running_speed: Option<f32> = None;
         let mut floor_changed: Option<u32> = None;
         let mut humanoid_ref = Ref::none();
-        {
+        if sim_frames != Some(0) {
             let _s = rustudio_core::bench::scope("p3a_npc_post");
             self.npc_post();
             self.server_pose_rigs();
@@ -3797,9 +3849,10 @@ impl Game {
             let _s = rustudio_core::bench::scope("p3a_humanoid_post");
             self.hum_post(&mut o);
             char_touches = std::mem::take(&mut o.touches);
-            state_change = o.state_change;
-            if let (Some((_, next)), Some(s)) = (state_change, self.play.as_mut()) {
-                s.state_log.push(next.enum_name().to_string());
+            state_changes = std::mem::take(&mut o.earlier_state_changes);
+            state_changes.extend(o.state_change);
+            if let Some(s) = self.play.as_mut() {
+                s.state_log.extend(state_changes.iter().map(|(_, next)| next.enum_name().to_string()));
             }
             seat_change = o.seat_change.take();
             move_event = o.move_event;
@@ -3921,8 +3974,8 @@ impl Game {
         let humanoid_server = humanoid_ref.is_some().then_some(humanoid_ref);
         let mut phase = ServerPhase {
             mode, dt, realtime, part_touches, character_touch_start, client_only, velocities,
-            state_names, npc_events, state_change, seat_change, move_event, running_speed, humanoid_server,
-            seat_server, server_out: Default::default(),
+            state_names, npc_events, state_changes, seat_change, move_event, running_speed, humanoid_server,
+            seat_server, server_out: Default::default(), sim_frames,
         };
         phase.server_out = self
             .with_side(Side::Server, |rt, _, _| {
@@ -3941,7 +3994,11 @@ impl Game {
                     // PreSimulation, PostSimulation, Heartbeat (then tweens).
                     // (With the dynamic Humanoid the first three fired before
                     // the world steps: lua_pre_physics.)
-                    rt.fire(rs, "PostSimulation", vec![Value::Number(dt as f64)]);
+                    // (Fixed simulation: with the frames' time, and only after
+                    // a frame that ran some, as in Studio 0.749.)
+                    if let Some(sim_dt) = post_simulation_dt(sim_frames, dt) {
+                        rt.fire(rs, "PostSimulation", vec![Value::Number(sim_dt)]);
+                    }
                     rt.fire(rs, "Heartbeat", vec![Value::Number(dt as f64)]);
                 }
                 if let Some(mut w) = rt.world_mut() {
@@ -4587,7 +4644,9 @@ impl Game {
                         // frame. (Fired together, the render step missed a
                         // connection made at Heartbeat and a script's first
                         // Move came a frame late: tools/fidelity sprint.)
-                        rt.fire(rs, "PostSimulation", vec![d()]);
+                        if let Some(sim_dt) = post_simulation_dt(phase.sim_frames, dt) {
+                            rt.fire(rs, "PostSimulation", vec![Value::Number(sim_dt)]);
+                        }
                         rt.fire(rs, "Heartbeat", vec![d()]);
                         if let Some(mut w) = rt.world_mut() {
                             w.realtime = realtime;
