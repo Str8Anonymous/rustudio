@@ -199,7 +199,7 @@ impl ExportJobs {
                 let radius = ui.visuals().widgets.inactive.corner_radius;
                 if let Some(f) = job.progress.fraction {
                     ui.add(egui::ProgressBar::new(f).desired_height(height).corner_radius(radius)
-                        .fill(rustudio_engine::theme::ACCENT).show_percentage());
+                        .fill(rustudio_engine::theme::accent()).show_percentage());
                 } else {
                     ui.horizontal(|ui| { ui.add(egui::Spinner::new().size(height)); ui.label("Working…"); });
                 }
