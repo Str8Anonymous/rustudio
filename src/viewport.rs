@@ -122,6 +122,37 @@ fn dist_to_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     (a + ab * t - p).length()
 }
 
+/// Hit-tests a Move arrow from shaft start `a` to shaft end `b` (with a 24 px
+/// arrowhead extending past `b`). Rejects points behind `a` so arrows never
+/// bleed inward into the part's center free-drag zone, uses a tight perpendicular
+/// radius on the 6 px shaft, and keeps a generous grab radius on the arrowhead.
+fn move_handle_hit(a: Pos2, b: Pos2, p: Pos2, shaft_hit_px: f32, head_hit_px: f32) -> Option<f32> {
+    let ab = b - a;
+    let len = ab.length();
+    if len < 1e-3 {
+        return None;
+    }
+    let dir = ab / len;
+    let rel = p - a;
+    let along = rel.dot(dir);
+    if along < 0.0 {
+        return None;
+    }
+    let head_tip = b + dir * 24.0;
+    let head_d = dist_to_segment(p, b, head_tip);
+    if head_d < head_hit_px {
+        let perp = (rel - dir * along).length();
+        return Some(if along <= len { perp.min(head_d) } else { head_d });
+    }
+    if along <= len {
+        let perp = (rel - dir * along).length();
+        if perp < shaft_hit_px {
+            return Some(perp);
+        }
+    }
+    None
+}
+
 /// World-space targets stay valid across mouse movements and camera changes.
 #[derive(Default)]
 pub(crate) struct MarqueeCentres {
@@ -487,7 +518,7 @@ impl Editor {
                         let offset = if bbox_move {
                             half[axis] + 12.0 * wpp
                         } else {
-                            28.0 * wpp
+                            34.0 * wpp
                         };
                         let base = origin + dir * sign * offset;
                         let tip = base + dir * sign * (mech::GIZMO_ARROW_PX * 0.55 * wpp);
@@ -536,29 +567,64 @@ impl Editor {
         out
     }
 
-    fn handle_at(&self, handles: &[(Handle, Vec<Pos2>)], p: Pos2) -> Option<Handle> {
+    fn handle_at(&self, rect: Rect, handles: &[(Handle, Vec<Pos2>)], p: Pos2) -> Option<Handle> {
         let touch = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
         let hit_px = if touch {
             mech::GIZMO_HIT_PX.max(32.0)
         } else {
             mech::GIZMO_HIT_PX
         };
+        // Center free-drag deadzone: clicking near the pivot/middle of a
+        // selected part takes precedence for free-dragging instead of grabbing
+        // foreshortened Move arrows or edge-on Rotate rings.
+        let center_deadzone = if touch { 28.0 } else { 22.0 };
+        let in_center_zone = self.has_selected_parts()
+            && self
+                .gizmo_frame()
+                .and_then(|(o, _, _)| self.game.cam.project(rect, o))
+                .is_some_and(|c| (p - c).length() <= center_deadzone);
+        // Tight hit half-width on Move arrow shafts (drawn 6 px wide) so
+        // clicking the part body between arrows starts a free drag, while the
+        // 24 px arrowhead keeps the full `hit_px` grab radius.
+        let shaft_hit_px = if touch { 18.0 } else { 8.0 };
         let scale_bonus = if touch { 12.0 } else { 8.0 };
         let mut best: Option<(f32, Handle)> = None;
         for (h, pts) in handles {
             let d = match h.tool {
-                Tool::Scale => (pts[1] - p).length() - scale_bonus,
-                Tool::Move => {
-                    let head_tip = pts[1] + (pts[1] - pts[0]).normalized() * 24.0;
-                    dist_to_segment(p, pts[0], head_tip)
+                Tool::Scale => {
+                    let dist = (pts[1] - p).length() - scale_bonus;
+                    if dist < hit_px { Some(dist) } else { None }
                 }
-                _ => pts
-                    .windows(2)
-                    .map(|w| dist_to_segment(p, w[0], w[1]))
-                    .fold(f32::MAX, f32::min),
+                Tool::Move => {
+                    if in_center_zone {
+                        None
+                    } else {
+                        move_handle_hit(pts[0], pts[1], p, shaft_hit_px, hit_px)
+                    }
+                }
+                Tool::Rotate => {
+                    if in_center_zone {
+                        None
+                    } else {
+                        let dist = pts
+                            .windows(2)
+                            .map(|w| dist_to_segment(p, w[0], w[1]))
+                            .fold(f32::MAX, f32::min);
+                        if dist < hit_px { Some(dist) } else { None }
+                    }
+                }
+                _ => {
+                    let dist = pts
+                        .windows(2)
+                        .map(|w| dist_to_segment(p, w[0], w[1]))
+                        .fold(f32::MAX, f32::min);
+                    if dist < hit_px { Some(dist) } else { None }
+                }
             };
-            if d < hit_px && best.is_none_or(|(bd, _)| d < bd) {
-                best = Some((d, *h));
+            if let Some(d) = d {
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, *h));
+                }
             }
         }
         best.map(|b| b.1)
@@ -1047,7 +1113,7 @@ impl Editor {
                         .or_else(|| resp.hover_pos())
                         .is_some_and(|p| {
                             let hs = self.handles(rect);
-                            self.handle_at(&hs, p).is_some()
+                            self.handle_at(rect, &hs, p).is_some()
                         });
                 if !starting_on_handle {
                     self.game.cam.orbit(delta.x, delta.y, &prefs);
@@ -1178,7 +1244,7 @@ impl Editor {
             )
         });
         let hover_handle = if self.drag.is_none() {
-            pointer.and_then(|p| self.handle_at(&handles, p))
+            pointer.and_then(|p| self.handle_at(rect, &handles, p))
         } else {
             None
         };
@@ -1349,7 +1415,7 @@ impl Editor {
         // Client Play view (including Alt+Scale), without sending a game click underneath them.
         let over_handle = self.drag.is_some()
             || (self.tool != Tool::None
-                && pointer.is_some_and(|p| self.handle_at(&handles, p).is_some()));
+                && pointer.is_some_and(|p| self.handle_at(rect, &handles, p).is_some()));
         let in_game = self.game.game_viewport(ui, rect, &resp, gui_took || over_handle) || plugin_took;
         let picking_ref = self.props.ref_pick.is_some();
         if picking_ref && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -1404,7 +1470,7 @@ impl Editor {
                 // and even during Client Play view when a part is selected.
                 if on_pad && touch_look_mode && !in_game {
                     // Yield to the Edit fly joystick / altitude buttons.
-                } else if let Some(h) = self.handle_at(&handles, p) {
+                } else if let Some(h) = self.handle_at(rect, &handles, p) {
                     self.mobile_ui.context_popover = None;
                     self.start_drag(rect, h, p);
                 } else if in_game || alt {
@@ -1527,7 +1593,7 @@ impl Editor {
                             if rect.contains(pos)
                                 && is_viewport_layer(pos)
                                 && !in_pad_zone(pos)
-                                && self.handle_at(&handles, pos).is_none()
+                                && self.handle_at(rect, &handles, pos).is_none()
                             {
                                 self.mobile_ui.long_press = Some((
                                     rustudio_core::time::Instant::now(),
@@ -1574,7 +1640,7 @@ impl Editor {
                             && is_viewport_layer(pos)
                             && !in_pad_zone(pos)
                             && self.drag.is_none()
-                            && self.handle_at(&handles, pos).is_none()
+                            && self.handle_at(rect, &handles, pos).is_none()
                         {
                             self.mobile_ui.look_touch = Some((id, pos));
                         }
@@ -4153,5 +4219,49 @@ mod gizmo_tests {
         ed.update_drag_with_modifiers(rect, p_far, false, false, false);
         let (s_rel, _) = part_size_pos(ed, r);
         assert!((s_rel - s_clamped).length() < 1e-3, "releasing Alt with collisions reset size: {s_rel:?} vs {s_clamped:?}");
+    }
+
+    #[test]
+    fn move_gizmo_yields_center_clicks_to_free_drag_and_keeps_arrows_grabbable() {
+        let (mut app, _r, rect) = scale_test_editor(Vec3::new(4.0, 1.2, 2.0), Vec3::new(0.0, 0.6, 0.0));
+        let ed = &mut app.ed;
+        // 3/4 view matching the reported angle where blue/green shafts foreshorten near center.
+        ed.game.cam.pos = Vec3::new(5.0, 6.5, 8.0);
+        ed.game.cam.yaw = -0.55;
+        ed.game.cam.pitch = -0.58;
+        ed.tool = Tool::Move;
+        let handles = ed.handles(rect);
+        let center = ed.game.cam.project(rect, Vec3::new(0.0, 0.6, 0.0)).unwrap();
+
+        // Clicking dead-center on the pivot dot or anywhere inside the middle of the part
+        // must NOT steal the click with a Move gizmo handle.
+        assert!(ed.handle_at(rect, &handles, center).is_none(), "center click hit a handle");
+        for offset in [
+            egui::vec2(10.0, 0.0),
+            egui::vec2(-10.0, 0.0),
+            egui::vec2(0.0, 12.0),
+            egui::vec2(0.0, -12.0),
+            egui::vec2(12.0, -12.0),
+            egui::vec2(-12.0, 12.0),
+        ] {
+            assert!(
+                ed.handle_at(rect, &handles, center + offset).is_none(),
+                "near-center click at {offset:?} hit a handle"
+            );
+        }
+
+        // Clicking directly on an arrow shaft or arrowhead still grabs that handle cleanly.
+        let (x_handle, x_pts) = handles
+            .iter()
+            .find(|(h, _)| h.tool == Tool::Move && h.axis == 0 && h.sign > 0.0)
+            .unwrap();
+        let mid_shaft = x_pts[0] + (x_pts[1] - x_pts[0]) * 0.5;
+        let head_tip = x_pts[1] + (x_pts[1] - x_pts[0]).normalized() * 14.0;
+        assert_eq!(ed.handle_at(rect, &handles, mid_shaft), Some(*x_handle));
+        assert_eq!(ed.handle_at(rect, &handles, head_tip), Some(*x_handle));
+
+        // Clicking just behind the shaft base (between center and arrow base) does not grab.
+        let behind_base = x_pts[0] - (x_pts[1] - x_pts[0]).normalized() * 6.0;
+        assert!(ed.handle_at(rect, &handles, behind_base).is_none());
     }
 }
