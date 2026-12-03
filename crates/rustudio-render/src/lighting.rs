@@ -509,26 +509,32 @@ pub fn globals(
     let bloom_i = if raw_debug { 0.0 } else { bloom_i };
     let fx_cc_on = fx.cc.is_some() && !raw_debug;
 
-    // Sun celestial body (Studio's AdvSunVS / AdvSunFS): tangent-plane billboard
-    // at the true astronomical sun direction (`sun`, not `light_dir` which flips
-    // to the moon at night) with angular diameter `Sky.SunAngularSize`.
+    // Sun celestial body (Studio's AdvSunVS/AdvSunFS with Atmosphere, or legacy
+    // SkyVS/SkyFS without Atmosphere): tangent-plane billboard at the true
+    // astronomical sun direction (`sun`, not `light_dir` which flips to the
+    // moon at night) with angular diameter `Sky.SunAngularSize`.
     let sun_u = sun.normalize_or_zero();
     let show_sun = celestial_shown && sun_angular_size > 0.0 && !sun_tex_id.is_empty() && !raw_debug;
     let sun_half_rad = (sun_angular_size * 0.5).to_radians();
-    let sun_above_horizon = sun_u.y + sun_half_rad.sin() > -0.03;
-    let sun_tan_half = if show_sun && sun_above_horizon {
+    let sun_disc_lin = if atmos.is_some() {
+        // AdvSky: uniform CPU horizonFade and sunColor = lamp_mix(k, k, ColorShift_Top²)
+        // * Brightness * 0.9 * horizonFade (unsquared k, then squared in AdvSunFS).
+        let diam = 2.0 * sun_half_rad.sin().max(1e-5);
+        let horizon_fade = ((sun_u.y / diam + 0.5 + 0.021) * 2.0).clamp(0.0, 1.0);
+        let k_vec = Vec3::splat(sky_k);
+        let sun_col = lamp_mix(k_vec, k_vec, sq(shift)) * (mech::LAMP0_GAIN * b * horizon_fade);
+        sun_col * sun_col
+    } else {
+        // Legacy Sky (no Atmosphere): sunColor = clamp((sun.y + 0.1) * 10, 0, 1) * 0.8,
+        // independent of Lighting.Brightness and ColorShift_Top, drawn 1x.
+        let v = ((sun_u.y + 0.1) * 10.0).clamp(0.0, 1.0) * 0.8;
+        Vec3::splat(v * v)
+    };
+    let sun_tan_half = if show_sun && sun_disc_lin.max_element() > 0.0 {
         sun_half_rad.tan()
     } else {
         0.0
     };
-    let sun_q = (0.27 + sun_u.y).clamp(0.0, 1.0);
-    let sun_tint = c1.lerp(c0, sun_q);
-    // Encoded sun gain 2.15 -> linear 4.6225 by day (clips cleanly to 1.0 in
-    // Studio's sqrt(L * 0.25 * exposure) encoding even with Baseplate's Haze 0
-    // transmittance 0.98, producing a crisp pure-white disc + Bloom halo while
-    // keeping sunset warm amber and heavy Haze visibly attenuated).
-    const SUN_DISC_GAIN: f32 = 2.15;
-    let sun_disc_lin = (sun_tint * SUN_DISC_GAIN) * (sun_tint * SUN_DISC_GAIN);
     let sun_texture_token = if show_sun {
         register_sun_texture_uri(&sun_tex_id)
     } else {
@@ -1532,7 +1538,7 @@ mod tests {
             )
         };
 
-        // Default Lighting (no Sky): CelestialBodiesShown = true, SunAngularSize = 21 deg.
+        // Default Lighting (no Sky / no Atmosphere -> legacy Sky 0.8^2 = 0.64).
         let d_default = build(InstanceBuilder::new("Lighting").with_name("Lighting"));
         let (shown, ang, tex) = sky_sun_props(&d_default);
         assert!(shown);
@@ -1540,15 +1546,17 @@ mod tests {
         assert_eq!(tex, "rbxasset://sky/sun.jpg");
         let fl_default = eval(&d_default);
         assert!((fl_default.globals.sun_disc[3] - 10.5_f32.to_radians().tan()).abs() < 1e-5);
-        assert!(fl_default.globals.sun_disc_color[0] > 4.0);
+        assert!((fl_default.globals.sun_disc_color[0] - 0.64).abs() < 1e-4);
         assert!(fl_default.postfx.sun_texture_token > 0);
 
-        // Baseplate-like Sky (SunAngularSize = 11) + Atmosphere.
+        // Baseplate-like Sky (SunAngularSize = 11) + Atmosphere + Brightness = 3:
+        // AdvSky sunColor = (0.75 * 0.9 * 3)^2 = 2.025^2 = 4.100625.
         let d_base = build(
             InstanceBuilder::new("Lighting")
                 .with_name("Lighting")
                 .with_property("ClockTime", Variant::Float32(14.5))
                 .with_property("GeographicLatitude", Variant::Float32(0.0))
+                .with_property("Brightness", Variant::Float32(3.0))
                 .with_child(
                     InstanceBuilder::new("Sky")
                         .with_name("Sky")
@@ -1559,7 +1567,20 @@ mod tests {
         );
         let fl_base = eval(&d_base);
         assert!((fl_base.globals.sun_disc[3] - 5.5_f32.to_radians().tan()).abs() < 1e-5);
-        assert!(fl_base.globals.sun_disc_color[0] > 4.0);
+        assert!((fl_base.globals.sun_disc_color[0] - 4.100625).abs() < 0.05);
+
+        // Brightness = 0 hides the AdvSky sun disc.
+        let d_dark = build(
+            InstanceBuilder::new("Lighting")
+                .with_name("Lighting")
+                .with_property("ClockTime", Variant::Float32(14.5))
+                .with_property("GeographicLatitude", Variant::Float32(0.0))
+                .with_property("Brightness", Variant::Float32(0.0))
+                .with_child(InstanceBuilder::new("Sky").with_name("Sky"))
+                .with_child(InstanceBuilder::new("Atmosphere").with_name("Atmosphere")),
+        );
+        let fl_dark = eval(&d_dark);
+        assert_eq!(fl_dark.globals.sun_disc[3], 0.0);
 
         // CelestialBodiesShown = false hides both sun disc and stars.
         let d_hidden = build(
@@ -1589,17 +1610,20 @@ mod tests {
         let fl_empty_tex = eval(&d_empty_tex);
         assert_eq!(fl_empty_tex.globals.sun_disc[3], 0.0);
 
-        // Sunset (18:00): warm orange-amber tint (R > G > B > 0).
+        // Sunset (18:00) with Atmosphere: dimmed achromatic sun disc still visible above horizon.
         let d_sunset = build(
             InstanceBuilder::new("Lighting")
                 .with_name("Lighting")
                 .with_property("ClockTime", Variant::Float32(18.0))
-                .with_property("GeographicLatitude", Variant::Float32(0.0)),
+                .with_property("GeographicLatitude", Variant::Float32(0.0))
+                .with_property("Brightness", Variant::Float32(3.0))
+                .with_child(InstanceBuilder::new("Sky").with_name("Sky"))
+                .with_child(InstanceBuilder::new("Atmosphere").with_name("Atmosphere")),
         );
         let fl_sunset = eval(&d_sunset);
         assert!(fl_sunset.globals.sun_disc[3] > 0.0);
         let sc = fl_sunset.globals.sun_disc_color;
-        assert!(sc[0] > sc[1] && sc[1] > sc[2] && sc[2] > 0.0, "expected warm sunset tint, got {sc:?}");
+        assert!(sc[0] > 0.0 && sc[0] < fl_base.globals.sun_disc_color[0], "expected dimmed sunset sun, got {sc:?}");
 
         // Midnight (0:00): sun is well below horizon so sun disc is hidden even though
         // `sun_dir` flips to the moon direction.

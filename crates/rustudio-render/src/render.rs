@@ -879,13 +879,13 @@ mod gpu_tests {
             "sun disc must have sharp contrast against surrounding sky: center={center:?}, outer={outer_sky:?}"
         );
 
-        // 2. Without Atmosphere: still renders crisp pure-white core.
+        // 2. Without Atmosphere (legacy Sky: 1x draw at 0.8): still renders bright crisp core.
         let doc_no_atmos = make_doc(14.5, 11.0, true, "rbxasset://sky/sun.jpg", false);
         let img_no_atmos = render_looking_at(&mut r, &doc_no_atmos, sun_day);
         let center_no_atmos = px_at(&img_no_atmos, 128, 128);
         assert!(
-            center_no_atmos[0] >= 250 && center_no_atmos[1] >= 250 && center_no_atmos[2] >= 250,
-            "sun core without Atmosphere must be crisp white, got {center_no_atmos:?}"
+            center_no_atmos[0] >= 245 && center_no_atmos[1] >= 245 && center_no_atmos[2] >= 245,
+            "sun core without Atmosphere must be bright white, got {center_no_atmos:?}"
         );
 
         // 3. CelestialBodiesShown = false hides the white sun disc.
@@ -932,20 +932,23 @@ mod gpu_tests {
         // At 24 deg diameter (12 deg half-angle), r=0.73 is ~8.8 deg -> ~28 px at 256px/70deg FOV.
         let ring_px = px_at(&img_custom, 128 + 28, 128);
         assert!(
-            ring_px[0] >= 250 && ring_px[0] as i32 - center_hole[0] as i32 >= 25,
+            ring_px[0] >= 245 && ring_px[0] as i32 - center_hole[0] as i32 >= 25,
             "custom ring SunTextureId must render bright ring ({ring_px:?}) around darker center ({center_hole:?})"
         );
         rustudio_core::assets::unregister_generated(custom_uri);
 
-        // 6. Sunset angle (18:00): upper half above horizon renders warm orange-amber.
+        // 6. Sunset angle (18:00) with Atmosphere: dimmed achromatic sun disc
+        //    (matching Studio's AdvSky k-dimmed white rather than synthetic amber)
+        //    still visibly brighter than the surrounding sky.
         let sun_set = crate::lighting::sun_direction(18.0, 0.0);
         let look_sunset = Vec3::new(sun_set.x, 0.03, sun_set.z).normalize();
-        let doc_sunset = make_doc(18.0, 11.0, true, "rbxasset://sky/sun.jpg", false);
+        let doc_sunset = make_doc(18.0, 11.0, true, "rbxasset://sky/sun.jpg", true);
         let img_sunset = render_looking_at(&mut r, &doc_sunset, look_sunset);
         let center_sunset = px_at(&img_sunset, 128, 128);
+        let outer_sunset = px_at(&img_sunset, 128 + 60, 128);
         assert!(
-            center_sunset[0] > center_sunset[2].saturating_add(15),
-            "sunset sun disc must be warm amber, got {center_sunset:?}"
+            center_sunset[0] > outer_sunset[0].saturating_add(40),
+            "sunset sun disc must stand out against sunset sky: center={center_sunset:?}, outer={outer_sunset:?}"
         );
 
         crate::render_thread::wait();
