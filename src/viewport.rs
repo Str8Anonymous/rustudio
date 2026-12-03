@@ -618,19 +618,51 @@ impl Editor {
     }
 
     pub(crate) fn update_drag(&mut self, rect: Rect, p: Pos2, symmetric: bool, uniform: bool) {
+        self.update_drag_with_modifiers(rect, p, symmetric, uniform, false);
+    }
+
+    pub(crate) fn update_drag_with_modifiers(
+        &mut self,
+        rect: Rect,
+        p: Pos2,
+        symmetric: bool,
+        uniform: bool,
+        no_snap: bool,
+    ) {
         let Some(drag) = self.drag.as_mut() else {
             return;
         };
         let h = drag.handle;
         let dir = drag.axes.col(h.axis) * h.sign;
         let ray = self.game.cam.ray(rect, p);
+        let move_inc = if self.game.snap_move && !no_snap && self.game.move_inc > 0.0 {
+            self.game.move_inc
+        } else {
+            0.0
+        };
+        let rotate_inc = if self.game.snap_rotate && !no_snap && self.game.rotate_inc > 0.0 {
+            self.game.rotate_inc
+        } else {
+            0.0
+        };
         // The wanted amount (studs or degrees), snapped.
         let wanted = match h.tool {
-            Tool::Move | Tool::Scale => {
+            Tool::Move => {
                 let Some(t) = ray.closest_on_line(drag.origin, dir) else {
                     return;
                 };
-                snap(t - drag.start_param, if self.game.snap_move { self.game.move_inc } else { 0.0 })
+                snap(t - drag.start_param, move_inc)
+            }
+            Tool::Scale => {
+                let Some(t) = ray.closest_on_line(drag.origin, dir) else {
+                    return;
+                };
+                let raw_delta = t - drag.start_param;
+                if let Some(extent) = drag_scale_extent(drag, dir, uniform) {
+                    crate::part_drag::snap_scale_delta(extent, raw_delta, move_inc, symmetric)
+                } else {
+                    snap(raw_delta, move_inc)
+                }
             }
             Tool::Rotate => {
                 let a = (p.y - drag.center_px.y).atan2(p.x - drag.center_px.x);
@@ -645,15 +677,15 @@ impl Editor {
                 if facing {
                     deg = -deg;
                 }
-                snap(deg, if self.game.snap_rotate { self.game.rotate_inc } else { 0.0 })
+                snap(deg, rotate_inc)
             }
             Tool::Select | Tool::None | Tool::Transform => return,
         };
         let prev_amount = drag.amount;
         drag.amount = wanted;
         let snapped = match h.tool {
-            Tool::Move | Tool::Scale => self.game.snap_move && self.game.move_inc > 0.0,
-            Tool::Rotate => self.game.snap_rotate && self.game.rotate_inc > 0.0,
+            Tool::Move | Tool::Scale => move_inc > 0.0,
+            Tool::Rotate => rotate_inc > 0.0,
             _ => false,
         };
         if snapped && (wanted - prev_amount).abs() > 1e-3 {
@@ -1319,7 +1351,7 @@ impl Editor {
         if primary_drag {
             if let Some(p) = ctx.input(|i| i.pointer.interact_pos()) {
                 if self.drag.is_some() {
-                    self.update_drag(rect, p, ctrl, alt);
+                    self.update_drag_with_modifiers(rect, p, ctrl, alt, shift);
                 } else if let Some(d) = self.part_drag.as_mut() {
                     // Shift held: no grid snapping (DraggerContext.shouldGridSnap).
                     d.shift = shift;
@@ -2747,6 +2779,29 @@ fn gizmo_attachment_updates(drag: &GizmoDrag, dir: Vec3, d: f32) -> Vec<(Ref, Xf
     }
 }
 
+fn drag_scale_extent(drag: &GizmoDrag, dir: Vec3, uniform: bool) -> Option<f32> {
+    if drag.parts.is_empty() {
+        return None;
+    }
+    if uniform || drag.parts.len() > 1 {
+        let ax = drag.axes.col(drag.handle.axis);
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (_, xf, size) in &drag.parts {
+            let c = (xf.pos - drag.origin).dot(ax);
+            let e: f32 = (0..3).map(|i| xf.rot.col(i).dot(ax).abs() * size[i] * 0.5).sum();
+            lo = lo.min(c - e);
+            hi = hi.max(c + e);
+        }
+        Some((hi - lo).max(1e-6))
+    } else {
+        let (_, xf, size) = drag.parts[0];
+        let k = (0..3)
+            .max_by(|a, b| xf.rot.col(*a).dot(dir).abs().total_cmp(&xf.rot.col(*b).dot(dir).abs()))
+            .unwrap_or(0);
+        Some(size[k])
+    }
+}
+
 fn gizmo_updates(drag: &GizmoDrag, dir: Vec3, d: f32, symmetric: bool, uniform: bool) -> Vec<(Ref, Xform, Vec3)> {
     let h = drag.handle;
     let mut updates = Vec::new();
@@ -3824,5 +3879,49 @@ mod gizmo_tests {
             vec![(r, start, parent)],
         );
         assert!(gizmo_attachment_updates(&scale_drag, Vec3::X, 1.0).is_empty());
+    }
+
+    #[test]
+    fn scale_gizmo_snaps_default_part_height_to_quarter_stud_grid() {
+        let r = Ref::none();
+        let mut scale_drag = drag(
+            Handle { tool: Tool::Scale, axis: 1, sign: 1.0 },
+            Vec3::new(0.0, 0.6, 0.0),
+            Mat3::IDENTITY,
+            Vec::new(),
+        );
+        scale_drag.parts = vec![(
+            r,
+            Xform { pos: Vec3::new(0.0, 0.6, 0.0), rot: Mat3::IDENTITY },
+            Vec3::new(4.0, 1.2, 2.0),
+        )];
+        let dir = Vec3::Y;
+        let extent = drag_scale_extent(&scale_drag, dir, false).unwrap();
+        assert_eq!(extent, 1.2);
+        // Dragging down by -0.75 on a 1.2-tall part snaps cleanly to height 0.50
+        // resting at y = 0.25 (never 0.45 / y = 0.225).
+        let d_down = crate::part_drag::snap_scale_delta(extent, -0.75, 0.25, false);
+        let u_down = gizmo_updates(&scale_drag, dir, d_down, false, false);
+        assert_eq!(u_down[0].2, Vec3::new(4.0, 0.5, 2.0));
+        assert!((u_down[0].1.pos.y - 0.25).abs() < 1e-5);
+
+        // Dragging up by +4.25 snaps cleanly to 5.50 (never 5.45).
+        let d_up = crate::part_drag::snap_scale_delta(extent, 4.25, 0.25, false);
+        let u_up = gizmo_updates(&scale_drag, dir, d_up, false, false);
+        assert_eq!(u_up[0].2, Vec3::new(4.0, 5.5, 2.0));
+        assert!((u_up[0].1.pos.y - 2.75).abs() < 1e-5);
+
+        // Multi-part scale extent along Y snaps cleanly to 0.25 too.
+        let mut multi_drag = scale_drag.clone();
+        multi_drag.parts.push((
+            r,
+            Xform { pos: Vec3::new(5.0, 0.6, 0.0), rot: Mat3::IDENTITY },
+            Vec3::new(2.0, 1.2, 2.0),
+        ));
+        let m_ext = drag_scale_extent(&multi_drag, dir, false).unwrap();
+        assert!((m_ext - 1.2).abs() < 1e-5);
+        let d_multi = crate::part_drag::snap_scale_delta(m_ext, 1.50, 0.25, false);
+        let u_multi = gizmo_updates(&multi_drag, dir, d_multi, false, false);
+        assert!((u_multi[0].2.y - 2.75).abs() < 1e-4, "got {:?}", u_multi[0].2);
     }
 }

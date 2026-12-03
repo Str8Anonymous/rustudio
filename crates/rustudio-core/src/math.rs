@@ -201,7 +201,8 @@ impl Ray {
 
 pub fn snap(v: f32, inc: f32) -> f32 {
     if inc > 0.0 {
-        (v / inc).round() * inc
+        let inc = inc as f64;
+        (((v as f64) / inc).round() * inc) as f32
     } else {
         v
     }

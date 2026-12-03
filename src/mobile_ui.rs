@@ -2349,12 +2349,22 @@ impl Editor {
                     .workspace()
                     .unwrap_or_else(|| self.game.doc.dom.root_ref());
                 self.insert_class(cls, parent);
-                // Place newly inserted BasePart right at the long-pressed world point!
+                // Place newly inserted BasePart right at the long-pressed world point,
+                // honoring grid snapping when enabled.
                 if matches!(cls, "Part" | "WedgePart" | "SpawnLocation") {
                     if let Some(&new_ref) = self.game.doc.selection.first() {
                         let p = pop.world_pos;
+                        let inc = if self.game.snap_move { self.game.move_inc } else { 0.0 };
+                        let half_y = match self.game.doc.prop(new_ref, "Size") {
+                            Some(rbx_dom_weak::types::Variant::Vector3(v)) => v.y * 0.5,
+                            _ => 0.5,
+                        };
                         let cf = rustudio_core::math::Xform {
-                            pos: Vec3::new(p.x, p.y.max(0.5) + 1.0, p.z),
+                            pos: Vec3::new(
+                                rustudio_core::math::snap(p.x, inc),
+                                p.y + half_y,
+                                rustudio_core::math::snap(p.z, inc),
+                            ),
                             rot: glam::Mat3::IDENTITY,
                         }
                         .to_cframe();

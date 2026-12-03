@@ -84,9 +84,11 @@ fn half_extent(xf: &Xform, size: Vec3, n: Vec3) -> f32 {
         .sum()
 }
 
-/// Studio's grid rounding (`math.floor(x / grid + 0.5) * grid`).
+/// Studio's grid rounding (`math.floor(x / grid + 0.5) * grid`, evaluated in
+/// f64 to match Luau's double precision and avoid f32 tie-breaking drift).
 fn round_grid(x: f32, grid: f32) -> f32 {
-    (x / grid + 0.5).floor() * grid
+    let g = grid as f64;
+    (((x as f64) / g + 0.5).floor() * g) as f32
 }
 
 // ------------------------------------------------------------ geometry
@@ -273,7 +275,7 @@ pub(crate) fn surface_matrix(g: &Geometry, hit: Vec3, n: Vec3) -> Xform {
         }
     }
     let (x, z) = closest_basis(n);
-    Xform { pos: hit, rot: Mat3::from_cols(x, n, z) }
+    Xform { pos: n * hit.dot(n), rot: Mat3::from_cols(x, n, z) }
 }
 
 /// The selection's box (SelectionInfo.getLocalBoundingBox): a basis frame,
@@ -447,20 +449,24 @@ fn soft_snap_interval(c: f32, hs: f32, t: f32, ht: f32) -> (f32, f32) {
     best
 }
 
-/// DragHelper.chooseBetterSnap: the grid or the soft snap, whichever moves
-/// less (the grid on a tie within 0.01).
-fn better_snap(grid: Option<f32>, soft: Option<f32>) -> f32 {
+/// DragHelper.chooseBetterSnap: apply whichever of grid snap or soft snap
+/// moves less (grid on a tie within 0.01), returning the snapped coordinate
+/// directly when the grid wins so `v + (round - v)` doesn't re-introduce f32
+/// round-trip noise.
+fn apply_snap(v: f32, grid: Option<f32>, soft: Option<f32>) -> f32 {
     match (grid, soft) {
         (Some(g), Some(s)) => {
-            if (g.abs() - s.abs()).abs() < 0.01 || g.abs() < s.abs() {
-                g
+            let r = round_grid(v, g);
+            let gd = r - v;
+            if (gd.abs() - s.abs()).abs() < 0.01 || gd.abs() < s.abs() {
+                r
             } else {
-                s
+                v + s
             }
         }
-        (Some(g), None) => g,
-        (None, Some(s)) => s,
-        (None, None) => 0.0,
+        (Some(g), None) => round_grid(v, g),
+        (None, Some(s)) => v + s,
+        (None, None) => v,
     }
 }
 
@@ -529,7 +535,10 @@ impl FreeDrag {
                 let n = n.normalize_or_zero();
                 let n = if n.length_squared() > 1e-6 { n } else { Vec3::Y };
                 let (x, z) = closest_basis(n);
-                let m = Xform { pos: p, rot: Mat3::from_cols(x, n, z) };
+                // Project the world origin onto the hit plane so `hit - m.pos`
+                // measures world coordinates along the surface axes and snaps
+                // cleanly to the grid (instead of `m.pos == p` giving 0).
+                let m = Xform { pos: n * p.dot(n), rot: Mat3::from_cols(x, n, z) };
                 return Some(Surf { hit: p, m, tsize: None });
             }
             None => {}
@@ -565,7 +574,6 @@ impl FreeDrag {
             + rt.col(2).abs() * self.bbox.size.z;
         let l = m.rot.transpose() * (hit - m.pos);
         // computeDragSnapping: grid and soft snap offsets on X / Z.
-        let grid_d = |v: f32| opts.grid.map(|g| round_grid(v, g) - v);
         let (mut sx, mut sz) = (None, None);
         if let (Some((cpos, cfwd, fov)), Some(ts)) = (opts.soft, tsize) {
             let centre = l + rt * (self.bbox.offset - self.dragged);
@@ -580,8 +588,8 @@ impl FreeDrag {
                 sz = Some(-dz);
             }
         }
-        let x = l.x + better_snap(grid_d(l.x), sx);
-        let z = l.z + better_snap(grid_d(l.z), sz);
+        let x = apply_snap(l.x, opts.grid, sx);
+        let z = apply_snap(l.z, opts.grid, sz);
         let base = m.pos + m.rot.col(0) * x + m.rot.col(2) * z;
         let lift = 0.5 * size.y - (rt * (self.bbox.offset - self.dragged)).y;
         let rot = round_rotation_if_exact(m.rot * rt);
@@ -1690,6 +1698,39 @@ fn in_humanoid_model(doc: &rustudio_core::doc::Document, r: Ref) -> bool {
             m.children().iter().any(|c| doc.class_of(*c).is_some_and(|k| k == "Humanoid"))
         })
 }
+/// Snaps a raw scale-handle drag distance along an axis of length `extent` to
+/// `grid` so that:
+/// - the resulting size lands on a clean multiple of `grid` (healing off-grid
+///   starting dimensions like Roblox's default `1.2` height or `0.05` / `0.001`
+///   instead of propagating `.2` / `.05` / `.001` remainders forever);
+/// - shrinking stops cleanly at `grid` (rather than collapsing to
+///   `MIN_PART_SIZE = 0.001` and poisoning subsequent grows);
+/// - the result never moves opposite the drag direction or jumps on a click.
+pub(crate) fn snap_scale_delta(extent: f32, raw_delta: f32, grid: f32, symmetric: bool) -> f32 {
+    if !(grid > 0.0) {
+        return raw_delta;
+    }
+    if raw_delta.abs() < 1e-4 {
+        return 0.0;
+    }
+    let e = extent as f64;
+    let d = raw_delta as f64;
+    let g = grid as f64;
+    let min_step = g.max(rustudio_core::mech::MIN_PART_SIZE as f64);
+    let target = if symmetric {
+        let aligned = ((e / g).round() * g).max(min_step);
+        let step = (d / g).round() * g;
+        (aligned + 2.0 * step).max(min_step)
+    } else {
+        (((e + d) / g).round() * g).max(min_step)
+    };
+    if (d > 0.0 && target < e - 1e-6) || (d < 0.0 && target > e + 1e-6) {
+        return 0.0;
+    }
+    let mult = if symmetric { 2.0 } else { 1.0 };
+    ((target - e) / mult) as f32
+}
+
 /// Scale modifiers from ExtrudeHandlesImplementation: Ctrl centers, Alt scales all axes.
 pub(crate) fn scaled_size(
     size: Vec3,
@@ -1698,8 +1739,9 @@ pub(crate) fn scaled_size(
     symmetric: bool,
     uniform: bool,
 ) -> (Vec3, f32) {
-    let extent =
-        (size[axis] + delta * if symmetric { 2.0 } else { 1.0 }).max(rustudio_core::mech::MIN_PART_SIZE);
+    let mult = if symmetric { 2.0 } else { 1.0 };
+    let extent = ((size[axis] as f64 + delta as f64 * mult) as f32)
+        .max(rustudio_core::mech::MIN_PART_SIZE);
     let mut result = size;
     if uniform {
         let factor = (extent / size[axis]).max(rustudio_core::mech::MIN_PART_SIZE / size.min_element());
@@ -1707,7 +1749,7 @@ pub(crate) fn scaled_size(
     } else {
         result[axis] = extent;
     }
-    (result, result[axis] - size[axis])
+    (result, (result[axis] as f64 - size[axis] as f64) as f32)
 }
 
 #[cfg(test)]
@@ -1773,6 +1815,147 @@ mod tests {
             assert_eq!(Tool::None.toggle(tool), tool);
         }
         assert_eq!(Tool::Move.toggle(Tool::Scale), Tool::Scale);
+    }
+
+    #[test]
+    fn scale_snap_aligns_default_1_2_height_to_quarter_stud_grid() {
+        let base = Vec3::new(4.0, 1.2, 2.0);
+        // Reported repros: dragging a default 1.2-tall part with 0.25 snapping
+        // must land on clean multiples of 0.25 (never 0.45, 2.7, 5.45).
+        for (raw_delta, want_y) in [
+            (-0.75f32, 0.50f32),
+            (-0.95, 0.25),
+            (1.50, 2.75),
+            (4.25, 5.50),
+            (0.05, 1.25),
+        ] {
+            let d = snap_scale_delta(base.y, raw_delta, 0.25, false);
+            let (s, grow) = scaled_size(base, 1, d, false, false);
+            assert_eq!(s.y, want_y, "raw_delta={raw_delta}");
+            // Bottom face resting on y = 0 (initial pos.y = 0.6) stays anchored at y = 0.
+            let new_pos_y = 0.6 + grow * 0.5;
+            assert!((new_pos_y - want_y * 0.5).abs() < 1e-5, "raw_delta={raw_delta} pos.y={new_pos_y}");
+        }
+        // Zero motion or tiny opposite-direction drag never jumps or reverses direction.
+        assert_eq!(snap_scale_delta(1.2, 0.0, 0.25, false), 0.0);
+        assert_eq!(snap_scale_delta(1.2, -0.05, 0.25, false), 0.0);
+        // Symmetric (Ctrl) resize also lands on exact multiples of 0.25.
+        let d_up = snap_scale_delta(1.2, 0.25, 0.25, true);
+        assert_eq!(scaled_size(base, 1, d_up, true, false).0.y, 1.75);
+        let d_dn = snap_scale_delta(1.2, -0.25, 0.25, true);
+        assert_eq!(scaled_size(base, 1, d_dn, true, false).0.y, 0.75);
+        assert_eq!(snap_scale_delta(1.2, -0.10, 0.25, true), 0.0);
+    }
+
+    #[test]
+    fn scale_snap_min_size_clamp_and_grow_back_stays_on_grid() {
+        // Shrinking an on-grid part past zero stops cleanly at the grid step (0.25),
+        // not MIN_PART_SIZE = 0.001, so growing back never accumulates .001 residue.
+        let mut size = Vec3::new(4.0, 1.0, 2.0);
+        let d_min = snap_scale_delta(size.y, -2.5, 0.25, false);
+        size = scaled_size(size, 1, d_min, false, false).0;
+        assert_eq!(size.y, 0.25);
+        for expected in [0.50f32, 0.75, 1.00, 1.25] {
+            let d = snap_scale_delta(size.y, 0.25, 0.25, false);
+            size = scaled_size(size, 1, d, false, false).0;
+            assert_eq!(size.y, expected);
+        }
+
+        // An existing 0.05-thick part grown with 0.25 snap lands on 0.25 / 0.50 (never 0.30)
+        // and shrinking it does not grow it.
+        let thin = Vec3::new(1.0, 0.05, 1.0);
+        assert_eq!(snap_scale_delta(thin.y, -0.25, 0.25, false), 0.0);
+        let d1 = snap_scale_delta(thin.y, 0.25, 0.25, false);
+        assert_eq!(scaled_size(thin, 1, d1, false, false).0.y, 0.25);
+        let d2 = snap_scale_delta(thin.y, 0.40, 0.25, false);
+        assert_eq!(scaled_size(thin, 1, d2, false, false).0.y, 0.50);
+    }
+
+    #[test]
+    fn free_drag_quarter_stud_snaps_flat_floor_and_terrain_cleanly() {
+        let baseplate = Solid {
+            xf: Xform { pos: Vec3::new(0.0, -10.0, 0.0), rot: Mat3::IDENTITY },
+            size: Vec3::new(512.0, 20.0, 512.0),
+            kind: MeshKind::Block,
+        };
+        // Start from an off-grid part like the bug report (-47.058, 0.25, 17.702),
+        // size (1.25, 0.5, 6.75), and free-drag onto the flat baseplate with 0.25 snap.
+        let start_xf = Xform { pos: Vec3::new(-47.058, 0.25, 17.702), rot: Mat3::IDENTITY };
+        let part_size = Vec3::new(1.25, 0.5, 6.75);
+        let part = Solid { xf: start_xf, size: part_size, kind: MeshKind::Block };
+        let click = Vec3::new(-46.91, 0.5, 18.13);
+        let clicked_face = surface_matrix(&part.geometry(), click, Vec3::Y);
+        let bbox = DragBox::new(start_xf, &[(start_xf, part_size)], 1);
+        let mut d = FreeDrag::begin(bbox, click, Some(clicked_face), Some(0.25), false);
+
+        let hit = Vec3::new(-47.058, 0.0, 17.702);
+        let ray = Ray { origin: hit + Vec3::Y * 20.0, dir: -Vec3::Y };
+        let surf = d.surface(&ray, Some((hit, Vec3::Y, baseplate))).unwrap();
+        let moved = d.target(surf, DragOpts { grid: Some(0.25), align: true, soft: None }).mul(&start_xf);
+        assert!((moved.pos.y - 0.25).abs() < 1e-5, "part sits flush on y=0: {:?}", moved.pos);
+        // All four side faces align to exact multiples of 0.25 (no .058 / .702 residue).
+        let min_x = moved.pos.x - part_size.x * 0.5;
+        let min_z = moved.pos.z - part_size.z * 0.5;
+        assert!((min_x / 0.25 - (min_x / 0.25).round()).abs() < 1e-4, "min_x={min_x} pos={:?}", moved.pos);
+        assert!((min_z / 0.25 - (min_z / 0.25).round()).abs() < 1e-4, "min_z={min_z} pos={:?}", moved.pos);
+
+        // Flat terrain surface (DragHit::Surface) must ALSO snap to the 0.25 world grid,
+        // and extending over empty space afterwards must keep the snapped grid.
+        let mut d_terrain = FreeDrag::begin(bbox, click, Some(clicked_face), Some(0.25), false);
+        let terrain_hit = Vec3::new(-47.058, 0.0, 17.702);
+        let terrain_surf = d_terrain
+            .surface_hit(&ray, Some(DragHit::Surface(terrain_hit, Vec3::Y)))
+            .unwrap();
+        let on_terrain = d_terrain
+            .target(terrain_surf, DragOpts { grid: Some(0.25), align: true, soft: None })
+            .mul(&start_xf);
+        let t_min_x = on_terrain.pos.x - part_size.x * 0.5;
+        let t_min_z = on_terrain.pos.z - part_size.z * 0.5;
+        assert!((on_terrain.pos.y - 0.25).abs() < 1e-5, "terrain pos.y={:?}", on_terrain.pos);
+        assert!((t_min_x / 0.25 - (t_min_x / 0.25).round()).abs() < 1e-4, "t_min_x={t_min_x} pos={:?}", on_terrain.pos);
+        assert!((t_min_z / 0.25 - (t_min_z / 0.25).round()).abs() < 1e-4, "t_min_z={t_min_z} pos={:?}", on_terrain.pos);
+
+        // Extending the terrain plane over empty space still snaps cleanly to 0.25.
+        let ext_hit = Vec3::new(-12.314, 0.0, 8.887);
+        let ext_ray = Ray { origin: ext_hit + Vec3::Y * 20.0, dir: -Vec3::Y };
+        let ext_surf = d_terrain.surface_hit(&ext_ray, None).unwrap();
+        let on_ext = d_terrain
+            .target(ext_surf, DragOpts { grid: Some(0.25), align: true, soft: None })
+            .mul(&start_xf);
+        let e_min_x = on_ext.pos.x - part_size.x * 0.5;
+        let e_min_z = on_ext.pos.z - part_size.z * 0.5;
+        assert!((e_min_x / 0.25 - (e_min_x / 0.25).round()).abs() < 1e-4, "e_min_x={e_min_x} pos={:?}", on_ext.pos);
+        assert!((e_min_z / 0.25 - (e_min_z / 0.25).round()).abs() < 1e-4, "e_min_z={e_min_z} pos={:?}", on_ext.pos);
+    }
+
+    #[test]
+    fn repeated_move_and_resize_steps_have_no_drift() {
+        let mut size = Vec3::new(4.0, 1.2, 2.0);
+        let mut pos_y = 0.6f32;
+        // First resize snaps 1.2 -> 1.50 cleanly; 20 more steps of +0.25 reach exact 6.50.
+        let d0 = snap_scale_delta(size.y, 0.30, 0.25, false);
+        let (s0, g0) = scaled_size(size, 1, d0, false, false);
+        size = s0;
+        pos_y += g0 * 0.5;
+        assert_eq!(size.y, 1.50);
+        assert!((pos_y - 0.75).abs() < 1e-6);
+        for step in 1..=20 {
+            let d = snap_scale_delta(size.y, 0.25, 0.25, false);
+            let (s, g) = scaled_size(size, 1, d, false, false);
+            size = s;
+            pos_y += g * 0.5;
+            let want = 1.50 + 0.25 * step as f32;
+            assert_eq!(size.y, want);
+            assert!((pos_y - want * 0.5).abs() < 1e-5);
+        }
+        // Repeated snapped Move steps of 0.1 and 0.25 stay exact.
+        let mut x = 0.0f32;
+        for i in 1..=40 {
+            x += rustudio_core::math::snap(0.249, 0.25);
+            assert_eq!(x, 0.25 * i as f32);
+        }
+        assert_eq!(rustudio_core::math::snap(0.375, 0.25), 0.5);
+        assert_eq!(rustudio_core::math::snap(0.36, 0.1), 0.4);
     }
 }
 
