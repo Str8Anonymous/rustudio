@@ -669,9 +669,16 @@ impl Game {
             self.lighting.lightgrid_dirty = true;
             self.lighting.lightocc_dirty = true;
         } else if !changes.moved.is_empty() {
-            // Moving parts (characters, zombies, physics) refresh the grid
-            // on a slower clock: a rebuild gathers every part around it.
-            self.lighting.lightgrid_moves = true;
+            // In Edit mode, the user is actively moving/rotating parts: mark
+            // dirty for immediate incremental lightgrid refresh so big parts
+            // don't leave a 1.5 s trailing skylight shadow behind them.
+            // In Play mode, moving characters/physics bodies use the slower
+            // `lightgrid_moves` cadence.
+            if self.is_playing() {
+                self.lighting.lightgrid_moves = true;
+            } else {
+                self.lighting.lightgrid_dirty = true;
+            }
             self.lighting.lightocc_dirty = true;
         }
         let regen = self.asset_gen != self.draws_asset_gen;
@@ -3046,6 +3053,66 @@ impl LightingState {
             || self.lightgrid_local_job.is_some()
     }
 
+    /// How long until the next light grid update or worker completion needs a
+    /// frame (so releasing a dragged part never leaves a stale voxel shadow
+    /// frozen on screen until the next mouse move).
+    pub fn lightgrid_repaint_delay(&self, is_playing: bool) -> Option<std::time::Duration> {
+        if self.lightgrid_job.is_some()
+            || self.lightgrid_local_job.is_some()
+            || self.lightocc_job.is_some()
+        {
+            return Some(std::time::Duration::ZERO);
+        }
+        let since = self
+            .lightgrid_at
+            .map(|t| rustudio_core::sim_clock::since(t).as_secs_f32())
+            .unwrap_or(f32::INFINITY);
+        let mut wait_s: Option<f32> = None;
+        let mut want = |rem: f32| {
+            let r = rem.max(0.0);
+            wait_s = Some(match wait_s {
+                Some(cur) => cur.min(r),
+                None => r,
+            });
+        };
+        if self.lightgrid_dirty {
+            let cadence = if cfg!(target_arch = "wasm32") && self.lightgrid_shown.is_some() {
+                6.0
+            } else if !is_playing && self.lightgrid_shown.is_some() {
+                0.016
+            } else {
+                mech::LIGHTGRID_REFRESH_S
+            };
+            want(cadence - since);
+        }
+        if self.lightgrid_moves && !cfg!(target_arch = "wasm32") {
+            want(mech::LIGHTGRID_MOVES_REFRESH_S - since);
+        }
+        if self.lightgrid_local_dirty {
+            let local_since = self
+                .lightgrid_local_at
+                .map(|t| rustudio_core::sim_clock::since(t).as_secs_f32())
+                .unwrap_or(f32::INFINITY);
+            let cadence = if cfg!(target_arch = "wasm32") { 0.25 } else { 0.0 };
+            want(cadence - local_since);
+        }
+        if self.lightocc_dirty {
+            let occ_since = self
+                .lightocc_at
+                .map(|t| rustudio_core::sim_clock::since(t).as_secs_f32())
+                .unwrap_or(f32::INFINITY);
+            let cadence = if cfg!(target_arch = "wasm32") {
+                4.0
+            } else if !is_playing {
+                0.05
+            } else {
+                mech::LIGHTOCC_REFRESH_S
+            };
+            want(cadence - occ_since);
+        }
+        wait_s.map(std::time::Duration::from_secs_f32)
+    }
+
 }
 
 /// Lighting the viewport keeps between frames.
@@ -3407,11 +3474,21 @@ impl Game {
         // the main thread (~200ms); throttle ALL subsequent rebuilds (including
         // camera chunk moves) once a grid is shown, and skip move-only rebuilds
         // so flying/playing never suffers periodic 200-350ms lag spikes.
+        let is_playing = self.play.is_some();
         let run_grid = if cfg!(target_arch = "wasm32") && st.lightgrid_shown.is_some() {
             let ready = since.is_none_or(|t| t >= 6.0);
             ready && (moved || st.lightgrid_dirty)
         } else {
-            let stale = (st.lightgrid_dirty && since.is_none_or(|t| t >= mech::LIGHTGRID_REFRESH_S))
+            // In Edit mode with an existing grid at this origin, incremental
+            // dirty-chunk updates run off-thread in ~1–3 ms — refresh every
+            // frame (~16 ms) so moving/scaling large parts never trails a
+            // stale skylight shadow behind them.
+            let dirty_refresh_s = if !is_playing && st.lightgrid_shown == Some(origin) {
+                0.016
+            } else {
+                mech::LIGHTGRID_REFRESH_S
+            };
+            let stale = (st.lightgrid_dirty && since.is_none_or(|t| t >= dirty_refresh_s))
                 || (st.lightgrid_moves && since.is_none_or(|t| t >= mech::LIGHTGRID_MOVES_REFRESH_S));
             moved || stale
         };
@@ -3679,6 +3756,8 @@ impl Game {
         let moved = st.lightocc_origin != Some(key);
         let occ_refresh_s = if cfg!(target_arch = "wasm32") {
             4.0
+        } else if self.play.is_none() {
+            0.05
         } else {
             mech::LIGHTOCC_REFRESH_S
         };

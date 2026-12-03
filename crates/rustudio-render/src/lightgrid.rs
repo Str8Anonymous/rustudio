@@ -1045,6 +1045,10 @@ pub struct GridState {
     sky_leave: Vec<u8>,
     sun_leave: Vec<u8>,
     data: Vec<u8>,
+    /// Reusable zeroed scratch buffers for incremental dirty-chunk rebuilds so
+    /// moving/scaling a part doesn't allocate and zero 16 MB every update.
+    scratch_occ: Option<Occupancy>,
+    scratch_changed: Vec<bool>,
 }
 
 /// A full light grid build's result: the grid (with the whole local channel
@@ -1120,13 +1124,26 @@ pub fn build_grid(
         }
         let mut occ = std::sync::Arc::try_unwrap(occ).unwrap_or_else(|a| Occupancy { origin: a.origin, planes: a.planes.clone() });
         let [nx, ny, nz] = dims();
-        let mut changed = Changed { voxel: vec![false; nx * ny * nz], layers: vec![None; ny] };
+        let n = nx * ny * nz;
+        let mut changed_voxel = std::mem::take(&mut state.scratch_changed);
+        if changed_voxel.len() != n {
+            changed_voxel = vec![false; n];
+        }
+        let mut changed = Changed { voxel: changed_voxel, layers: vec![None; ny] };
         let mut changed_boxes: Vec<([usize; 3], [usize; 3])> = Vec::new();
         if dirty.iter().any(|d| *d) {
-            // Each dirty chunk again: every part that touches it added to an
-            // empty one (non-negative values, saturating: in any order the
-            // same bytes), then the terrain; compared with what it held.
-            let mut fresh = Occupancy::new(origin);
+            // Each dirty chunk again: every part that touches it added to a
+            // zeroed scratch chunk (non-negative values, saturating: in any
+            // order the same bytes), then the terrain; compared with what it
+            // held and cleared back to 0 in place so clean chunks are never
+            // re-allocated or zeroed.
+            let mut fresh = match state.scratch_occ.take() {
+                Some(mut f) if f.planes[0].len() == n => {
+                    f.origin = origin;
+                    f
+                }
+                _ => Occupancy::new(origin),
+            };
             for (p, boxes) in prims {
                 let Some((lo, hi)) = prim_chunks(origin, p) else { continue };
                 let touches = (lo[1]..=hi[1]).any(|cy| (lo[2]..=hi[2]).any(|cz| (lo[0]..=hi[0]).any(|cx| dirty[(cy * c[2] + cz) * c[0] + cx])));
@@ -1148,6 +1165,9 @@ pub fn build_grid(
                                 for x in cx * 32..cx * 32 + 32 {
                                     let i = row + x;
                                     let mut v = [fresh.planes[0][i], fresh.planes[1][i], fresh.planes[2][i]];
+                                    fresh.planes[0][i] = 0;
+                                    fresh.planes[1][i] = 0;
+                                    fresh.planes[2][i] = 0;
                                     if let Some(t) = &terrain {
                                         v = v.map(|b| b.saturating_add(t[i]));
                                     }
@@ -1169,6 +1189,7 @@ pub fn build_grid(
                     }
                 }
             }
+            state.scratch_occ = Some(fresh);
         }
         state.prims = table;
         let mut touched = None;
@@ -1189,6 +1210,15 @@ pub fn build_grid(
         } else if shadows {
             sunlight_update(&occ, &changed, sun, &mut state.data, &mut state.sun_leave, &mut touched);
         }
+        for &(vlo, vhi) in &changed_boxes {
+            for y in vlo[1]..=vhi[1] {
+                for z in vlo[2]..=vhi[2] {
+                    let row = (y * nz + z) * nx;
+                    changed.voxel[row + vlo[0]..=row + vhi[0]].fill(false);
+                }
+            }
+        }
+        state.scratch_changed = changed.voxel;
         let patches = locals.refresh_occupancy(&occ, &changed_boxes);
         let grid = LightGrid { origin, data: state.data.clone(), local: Vec::new() };
         return GridBuild { grid, patches, occ: std::sync::Arc::new(occ), locals, state, incremental: true, changed: touched };
@@ -1208,7 +1238,18 @@ pub fn build_grid(
         sunlight_leaving(&occ, &mut grid, sun, Some(&mut sun_leave));
     }
     let (locals, local) = LocalLights::build(&occ, lights);
-    let state = GridState { origin, shadows, sun: sun_bits, terrain, prims: table, sky_leave, sun_leave, data: grid.data.clone() };
+    let state = GridState {
+        origin,
+        shadows,
+        sun: sun_bits,
+        terrain,
+        prims: table,
+        sky_leave,
+        sun_leave,
+        data: grid.data.clone(),
+        scratch_occ: None,
+        scratch_changed: Vec::new(),
+    };
     grid.local = local;
     GridBuild { grid, patches: Vec::new(), occ: std::sync::Arc::new(occ), locals, state, incremental: false, changed: None }
 }
@@ -2745,5 +2786,53 @@ mod local_tests {
             "Angle=0 SurfaceLight must illuminate directly ahead of its emitting face"
         );
         assert_eq!(decode(&collimated, [2, 4, 4]), 0.0);
+    }
+
+    #[test]
+    fn repeated_incremental_move_and_scale_matches_full_build_and_keeps_scratch_clean() {
+        let origin = [-128, -32, -128];
+        let sun = Vec3::new(0.4, 0.85, 0.3).normalize();
+        let make_box = |pos: Vec3, size: Vec3| -> GridPrim {
+            (
+                Prim {
+                    kind: Kind::Block,
+                    size,
+                    rot: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+                    pos,
+                    transparency: 0.0,
+                },
+                None,
+            )
+        };
+        let floor = make_box(Vec3::new(0.0, -2.0, 0.0), Vec3::new(256.0, 4.0, 256.0));
+        let steps = [
+            (Vec3::new(0.0, 6.0, 0.0), Vec3::new(12.0, 8.0, 12.0)),
+            (Vec3::new(16.0, 6.0, 8.0), Vec3::new(12.0, 8.0, 12.0)),
+            (Vec3::new(16.0, 10.0, 8.0), Vec3::new(20.0, 16.0, 16.0)),
+            (Vec3::new(-12.0, 6.0, -10.0), Vec3::new(14.0, 8.0, 10.0)),
+        ];
+        let mut build = build_grid(origin, &[floor.clone(), make_box(steps[0].0, steps[0].1)], None, true, sun, &[], None);
+        assert!(!build.incremental);
+        for &(pos, size) in &steps[1..] {
+            let prims = [floor.clone(), make_box(pos, size)];
+            build = build_grid(
+                origin,
+                &prims,
+                None,
+                true,
+                sun,
+                &[],
+                Some((build.state, build.occ, build.locals)),
+            );
+            assert!(build.incremental);
+            // Reusable scratch buffers must remain completely clean after every step.
+            assert!(build.state.scratch_changed.iter().all(|&b| !b));
+            if let Some(ref sc) = build.state.scratch_occ {
+                assert!(sc.planes.iter().all(|p| p.iter().all(|&v| v == 0)));
+            }
+            let full = build_grid(origin, &prims, None, true, sun, &[], None);
+            assert_eq!(build.grid.data, full.grid.data);
+            assert_eq!(build.occ.planes, full.occ.planes);
+        }
     }
 }
